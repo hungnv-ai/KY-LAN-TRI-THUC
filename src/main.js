@@ -17,6 +17,8 @@ import { setupMilestones } from './features/milestones.js';
 import { setupMinimap } from './features/minimap.js';
 import { setupMounts } from './features/mounts.js';
 import { setupQuests } from './features/quests.js';
+import { setupTreasure } from './features/treasure.js';
+import { setupSchool } from './features/school.js';
 import { setupCharacters } from './features/characters.js';
 import { setupBadgeTips } from './features/badgeTips.js';
 import { startSession } from './features/session.js';
@@ -81,6 +83,8 @@ let zoneGrowth = null;
 let minimap = null;
 let quests = null;
 let mounts = null;
+let treasure = null;
+let school = null;
 
 // ── Vòng lặp duy nhất ───────────────────────────────────────────────────
 const timer = new THREE.Timer();
@@ -96,6 +100,7 @@ world.renderer.setAnimationLoop((timestamp) => {
 
   quality.update(delta);
   explore?.update(delta, elapsed);
+  school?.update(delta, elapsed);
   social?.update(delta, elapsed);
   pets?.update(delta, elapsed);
   events?.update(delta, elapsed);
@@ -113,6 +118,7 @@ world.renderer.setAnimationLoop((timestamp) => {
   wildlife.update(delta, elapsed, mascot.object.position);
   quests?.update(delta);
   mounts?.update(delta, elapsed);
+  treasure?.update(delta, elapsed);
   zoneGrowth?.update(delta, elapsed);
   minimap?.update(delta);
   overview?.update(delta);
@@ -189,6 +195,8 @@ async function boot() {
   });
   quests = setupQuests({ mascot, wildlife, rewards, fx });
   mounts = setupMounts({ mascot, fx, explore });
+  treasure = setupTreasure({ scene: world.scene, island, mascot, rewards, fx });
+  school = setupSchool({ scene: world.scene, world, island, mascot, explore, rewards, fx });
 
   social = setupSocial({
     world,
@@ -198,8 +206,13 @@ async function boot() {
     userId: session.userId,
     isMoving: () => explore.isMoving(),
     getMount: () => mounts.current(),
-    onGoTo: (x, z) => explore.teleportNear(x, z),
+    onGoTo: (x, z, y) => {
+      school.prepareTeleport(x, z, y); // bạn ở tầng trên trong Trường VA → lên đúng tầng đó
+      explore.teleportNear(x, z);
+    },
     applyCharacter: (target, id) => characters.apply(target, id),
+    getLevelY: () => school.motionY(),
+    peerVisible: (pos) => school.peerVisible(pos),
   });
 
   setupBadgeTips({ world, getSprites: () => social.nameTagSprites() });
@@ -217,12 +230,20 @@ async function boot() {
     onCheckedIn: (result) => pets.handleEgg(result.egg),
     characters,
     questProgress: (id) => quests.progress(id),
+    treasureFound: () => treasure.found(),
   });
   events = setupEvents({ world, island, mascot, openWardrobe: () => menu.wardrobe() });
   goldenBell = setupGoldenBell({ world, island, mascot, fx, rewards });
-  overview = setupOverview({ world, isMoving: () => explore.isMoving() });
+  overview = setupOverview({ world, isMoving: () => explore.isMoving(), inSchool: () => school.inSchool() });
   zoneGrowth = setupZoneGrowth({ world, island });
-  minimap = setupMinimap({ island, mascot, getPeers: () => social.peerPositions(), getTargets: () => quests.targets() });
+  minimap = setupMinimap({
+    island,
+    mascot,
+    getPeers: () => social.peerPositions(),
+    getTargets: () => quests.targets(),
+    getTreasure: () => treasure.hint(),
+    getSchool: (peers) => school.minimap(peers),
+  });
   await playIntro({ world });
 
   // Chạm vào Kỳ lân của mình: cảm xúc ngẫu nhiên + câu nói về 5 giá trị.

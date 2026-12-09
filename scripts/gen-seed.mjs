@@ -17,6 +17,7 @@ import { QUESTIONS } from '../src/data/questions.js';
 import { GIFTS } from '../src/data/gifts.js';
 import { PETS } from '../src/data/pets.js';
 import { EVENTS, EVENT_QUESTIONS } from '../src/data/events.js';
+import { SCHOOL_VISIT_ROOMS } from '../src/data/school.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sqlDir = join(root, 'supabase', 'sql');
@@ -33,6 +34,8 @@ const settings = {
   MILESTONES: config.MILESTONES,
   QUESTS: config.QUESTS,
   FEED: config.FEED,
+  TREASURE: config.TREASURE,
+  SCHOOL: { ...config.SCHOOL, ROOMS: SCHOOL_VISIT_ROOMS },
   MOUNTS: config.MOUNTS,
   MISSIONS: config.MISSIONS,
   KUDOS: config.KUDOS,

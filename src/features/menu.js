@@ -44,9 +44,9 @@ const TRY_ON_MS = 2500;
  *   rewards: ReturnType<typeof import('./rewards.js').createRewards>,
  *   onOutfitChanged: () => void, onCheckedIn?: (result: object) => void | Promise<void>,
  *   characters?: ReturnType<typeof import('./characters.js').setupCharacters>,
- *   questProgress?: (id: string) => { value: number, need: number } | null }} deps
+ *   questProgress?: (id: string) => { value: number, need: number } | null, treasureFound?: () => boolean }} deps
  */
-export function setupMenu({ world, mascot, wardrobe, fx, rewards, onOutfitChanged, onCheckedIn, characters, questProgress }) {
+export function setupMenu({ world, mascot, wardrobe, fx, rewards, onOutfitChanged, onCheckedIn, characters, questProgress, treasureFound }) {
   const warn = (err) => showToast(friendlyError(err), { type: 'warn', icon: '⚠️' });
 
   async function doCheckIn() {
@@ -78,6 +78,7 @@ export function setupMenu({ world, mascot, wardrobe, fx, rewards, onOutfitChange
           missions: getMissions(),
           chestClaimed: isChestClaimed(),
           quests: getQuests().map((q) => ({ ...q, progress: questProgress?.(q.id) ?? null })),
+          treasure: treasureFound ? { found: treasureFound() } : null,
         }),
         onCheckIn: doCheckIn,
         onClaimChest: async () => {

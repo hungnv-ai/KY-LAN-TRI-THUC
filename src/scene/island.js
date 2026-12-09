@@ -46,6 +46,7 @@ const BEAM_OPACITY_DONE = 0.05;
  *   addCollider: (x: number, z: number, r: number) => void,
  *   isFree: (x: number, z: number, margin?: number) => boolean,
  *   setStationDone: (id: string, done: boolean) => void,
+ *   addRegion: (region: { contains: Function, groundHeight: Function, resolve: Function }) => void,
  *   update: (delta: number, elapsed: number) => void,
  * }}
  */
@@ -78,8 +79,14 @@ export function setupIsland(scene) {
 
   buildRingPath(scene);
 
+  /** Vùng đất khác ngoài đảo (vd khu Trường VA) — tự lo độ cao & va chạm của mình. Xem addRegion. */
+  const regions = [];
+  const regionAt = (x, z) => (regions.length ? regions.find((rg) => rg.contains(x, z)) ?? null : null);
+
   /** Độ cao chỗ đứng: bục quảng trường, đồi / gò, mặt cầu gỗ. */
   function groundHeight(x, z) {
+    const region = regionAt(x, z);
+    if (region) return region.groundHeight(x, z);
     const r = Math.hypot(x, z);
     if (r <= PLATFORM_R) return PLATFORM_H;
     if (r < PLATFORM_R + PLATFORM_RAMP) return PLATFORM_H * (1 - (r - PLATFORM_R) / PLATFORM_RAMP);
@@ -89,6 +96,11 @@ export function setupIsland(scene) {
 
   /** Đẩy vị trí ra khỏi vật cản và giữ trong đảo (sửa trực tiếp `pos`). */
   function resolve(pos, radius) {
+    const region = regionAt(pos.x, pos.z);
+    if (region) {
+      region.resolve(pos, radius);
+      return;
+    }
     // Trên cầu gỗ qua hồ: đi xuyên qua vùng hồ, chỉ bị giữ trong lan can.
     const lake = LANDMARKS.lake;
     let onBridge = false;
@@ -161,7 +173,16 @@ export function setupIsland(scene) {
     );
   }
 
-  return { stations, groundHeight, resolve, randomOpenPoint, addCollider, isFree, setStationDone, update };
+  /**
+   * Thêm vùng đất ngoài đảo (đặt xa đảo, vd khu Trường VA): trong vùng đó độ cao & va chạm do vùng tự tính.
+   * @param {{ contains: (x: number, z: number) => boolean, groundHeight: (x: number, z: number) => number,
+   *   resolve: (pos: THREE.Vector3, radius: number) => void }} region
+   */
+  function addRegion(region) {
+    regions.push(region);
+  }
+
+  return { stations, groundHeight, resolve, randomOpenPoint, addCollider, isFree, setStationDone, addRegion, update };
 }
 
 // ── Nền đảo, quảng trường, đường đi ───────────────────────────────────────

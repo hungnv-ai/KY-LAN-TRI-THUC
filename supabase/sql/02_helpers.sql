@@ -253,6 +253,7 @@ begin
       'eggNeed', public._cfgn('PETS', 'EGG_DAYS', 3)
     ),
     'milestones', to_jsonb(s.milestones),
+    'schoolRooms', to_jsonb(s.school_rooms),
     'character', public._effective_character(s.character_chosen, s.character_id),
     'daily', jsonb_build_object(
       'day', d.day,
@@ -270,6 +271,7 @@ begin
       'chestClaimed', d.chest_claimed,
       'missions', public._missions_status(d),
       'feeds', d.feeds,
+      'treasure', d.treasure,
       'quests', public._quests_status(d)
     ),
     'stats', jsonb_build_object(

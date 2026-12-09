@@ -2,11 +2,13 @@ import {
   CHECK_IN,
   EXPLORE,
   FEED,
+  TREASURE,
   GOLDEN_HOURS,
   MISSIONS,
   PETS_CONFIG,
   QUIZ,
   SAVE_KEY,
+  SCHOOL,
   VALUES,
 } from '../config.js';
 import { DEFAULT_EQUIPPED, ITEMS, STARTER_ITEMS, getItem } from '../data/items.js';
@@ -14,6 +16,7 @@ import { BUILTIN_CHARACTERS, DEFAULT_CHARACTER } from '../data/characters.js';
 import { EVENT_QUESTIONS, activeEventId } from '../data/events.js';
 import { PETS } from '../data/pets.js';
 import { QUESTIONS } from '../data/questions.js';
+import { SCHOOL_VISIT_ROOMS } from '../data/school.js';
 import { getRankInfo, rankIndexOf } from '../data/ranks.js';
 import { createLocalBell } from './localBell.js';
 import { listMilestones } from './milestones.js';
@@ -68,6 +71,7 @@ function createDaily() {
     quests: [],
     feeds: 0,
     lastFeedAt: 0,
+    treasure: false,
   };
 }
 
@@ -80,6 +84,7 @@ function createInitialState() {
     streak: { count: 0, lastDay: null },
     pets: { owned: [], active: null, egg: 0, eggNeed: PETS_CONFIG.EGG_DAYS },
     milestones: [],
+    schoolRooms: [],
     character: DEFAULT_CHARACTER,
     daily: createDaily(),
     stats: { answered: 0, correct: 0, rounds: 0, distance: 0, heartsReceived: 0, thanksReceived: 0 },
@@ -102,6 +107,7 @@ export function createLocalBackend() {
   const tickets = new Map();
   const rounds = new Map();
   const recentlyAsked = [];
+  let schoolLastAt = 0; // lần ghé phòng mới gần nhất (ms) — giống player_state.school_last_at
 
   const saved = loadJSON(SAVE_KEY);
   if (saved) {
@@ -468,6 +474,49 @@ export function createLocalBackend() {
       state.daily.feeds = (state.daily.feeds ?? 0) + 1;
       state.daily.lastFeedAt = now;
       return { result: applyReward(FEED.XP, FEED.COINS, 'feed'), state: snapshot() };
+    },
+
+    /** Mở kho báu ẩn (giống claim_treasure trên máy chủ). */
+    async claimTreasure() {
+      rollDaily();
+      if (state.daily.treasure) return { result: null, state: snapshot() };
+      if ((state.daily.distance ?? 0) < TREASURE.MIN_DISTANCE) throw new Error('treasure_not_ready');
+      state.daily.treasure = true;
+      let item = null;
+      if (Math.random() < TREASURE.ITEM_CHANCE) {
+        const event = localActiveEvent();
+        const candidates = ITEMS.filter((it) => it.price > 0 && !it.rank && !it.milestone && !state.owned.includes(it.id) && (!it.event || it.event === event));
+        if (candidates.length) {
+          const pick = candidates[Math.floor(Math.random() * candidates.length)];
+          state.owned.push(pick.id);
+          item = { id: pick.id, name: pick.name };
+        }
+      }
+      return { result: { reward: applyReward(TREASURE.XP, TREASURE.COINS, 'treasure'), item }, state: snapshot() };
+    },
+
+    /** Ghé một phòng trong Trường VA lần đầu (giống visit_school_room trên máy chủ). */
+    async visitSchoolRoom(roomId) {
+      const room = SCHOOL_VISIT_ROOMS.find((r) => r.id === roomId);
+      if (!room) throw new Error('school_room_unknown');
+      const visited = state.schoolRooms ?? (state.schoolRooms = []);
+      if (visited.includes(roomId)) return { result: null, state: snapshot() };
+      const now = Date.now();
+      if (schoolLastAt && now - schoolLastAt < SCHOOL.MIN_INTERVAL_SEC * 1000) throw new Error('school_too_fast');
+      schoolLastAt = now;
+      visited.push(roomId);
+      const done = new Set(visited);
+      const areaRooms = SCHOOL_VISIT_ROOMS.filter((r) => r.area === room.area);
+      const areaBonus = areaRooms.every((r) => done.has(r.id));
+      const visitedCount = SCHOOL_VISIT_ROOMS.filter((r) => done.has(r.id)).length;
+      const allBonus = visitedCount >= SCHOOL_VISIT_ROOMS.length;
+      const xp = SCHOOL.ROOM_XP + (areaBonus ? SCHOOL.AREA_XP : 0) + (allBonus ? SCHOOL.ALL_XP : 0);
+      const coins = SCHOOL.ROOM_COINS + (areaBonus ? SCHOOL.AREA_COINS : 0) + (allBonus ? SCHOOL.ALL_COINS : 0);
+      const reward = applyReward(xp, coins, 'school');
+      return {
+        result: { reward, room: roomId, area: areaBonus ? room.area : null, all: allBonus, visited: visitedCount, total: SCHOOL_VISIT_ROOMS.length },
+        state: snapshot(),
+      };
     },
 
     async equipPet(petId) {

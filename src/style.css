@@ -2552,3 +2552,131 @@ body.is-intro .minimap {
     transform: translateX(-50%) translateY(-4px);
   }
 }
+
+/* ── Kỳ lân đi học: Trường VA ─────────────────────────────────────── */
+.school-pill {
+  max-width: 260px;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.school-pill[hidden] {
+  display: none;
+}
+
+.school-go {
+  margin-bottom: 14px;
+}
+
+.floor-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.floor-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.floor-btn:hover:not(:disabled) {
+  border-color: var(--tri-thuc);
+}
+
+.floor-btn.is-current {
+  border-color: var(--tri-thuc);
+  background: #eef5ff;
+  cursor: default;
+}
+
+.floor-btn.is-done strong::after {
+  content: ' ✓';
+  color: var(--success);
+}
+
+.school-areas {
+  display: grid;
+  gap: 8px;
+}
+
+.school-area {
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--area);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.school-area summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.school-area summary::-webkit-details-marker {
+  display: none;
+}
+
+.school-area summary strong {
+  flex: 1;
+}
+
+.school-area-icon {
+  font-size: 22px;
+}
+
+.school-area-count {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cream);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.school-area.is-done .school-area-count {
+  background: #e3f6ea;
+  color: var(--success);
+}
+
+.school-rooms {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 12px 12px;
+  list-style: none;
+}
+
+.school-rooms li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+.school-rooms li.is-done {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.school-room-name {
+  flex: 1;
+}
+
+.school-rooms .muted {
+  font-size: 12px;
+}

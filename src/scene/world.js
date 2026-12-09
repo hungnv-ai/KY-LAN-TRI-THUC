@@ -11,8 +11,8 @@ const DIST_LANDSCAPE = 15;
 const DIST_PORTRAIT = 23;
 /** Xa nhất người chơi tự kéo/zoom được khi đi theo Kỳ lân. */
 const FOLLOW_MAX_DIST = 32;
-/** Chế độ Toàn cảnh: camera bay lên cao nhìn cả hòn đảo. */
-const OVERVIEW_TARGET = new THREE.Vector3(0, 0, 0);
+/** Chế độ Toàn cảnh: camera bay lên cao nhìn cả hòn đảo (tâm đảo — màn chào cũng lượn quanh điểm này). */
+const ISLAND_CENTER = new THREE.Vector3(0, 0, 0);
 const OVERVIEW_DIR = new THREE.Vector3(0.18, 1.05, 0.75).normalize();
 /** Bán kính cần lọt khung khi xem toàn cảnh (đảo + bờ cát, m). */
 const OVERVIEW_FIT_RADIUS = BEACH_RADIUS + 3;
@@ -47,6 +47,7 @@ const FOLLOW_GROUND_Y = 0.18;
  *   toScreen: (world: THREE.Vector3) => { x: number, y: number },
  *   setPanelFocus: (open: boolean) => void, update: (delta: number) => void,
  *   follow: (position: THREE.Vector3) => void, setOverview: (on: boolean) => void, isOverview: () => boolean,
+ *   setOverviewArea: (center?: { x: number, z: number } | null, radius?: number) => void,
  *   playIntro: () => Promise<void> }}
  */
 export function createWorld(container) {
@@ -196,7 +197,7 @@ export function createWorld(container) {
     const angle = intro.endAngle + Math.PI * (1 - e);
     const radius = THREE.MathUtils.lerp(INTRO_START_RADIUS, intro.endRadius, e);
     const height = THREE.MathUtils.lerp(INTRO_START_HEIGHT, intro.endHeight, e);
-    controls.target.lerpVectors(OVERVIEW_TARGET, intro.endT, e);
+    controls.target.lerpVectors(ISLAND_CENTER, intro.endT, e);
     camera.position.set(controls.target.x + Math.sin(angle) * radius, controls.target.y + height, controls.target.z + Math.cos(angle) * radius);
     camera.lookAt(controls.target);
     if (intro.t >= 1) finishIntro();
@@ -244,6 +245,8 @@ export function createWorld(container) {
 
   // ── Toàn cảnh đảo: bay lên cao rồi bay về đúng chỗ cũ ─────────────────
   let overview = false;
+  const overviewTarget = ISLAND_CENTER.clone();
+  let overviewFitRadius = OVERVIEW_FIT_RADIUS;
   let flying = false;
   const saved = { target: new THREE.Vector3(), position: new THREE.Vector3() };
   const fly = { fromT: new THREE.Vector3(), fromP: new THREE.Vector3(), toT: new THREE.Vector3(), toP: new THREE.Vector3(), t: 1 };
@@ -285,10 +288,10 @@ export function createWorld(container) {
       targetFov = OVERVIEW_FOV;
       const halfV = THREE.MathUtils.degToRad(OVERVIEW_FOV / 2);
       const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-      const dist = THREE.MathUtils.clamp(OVERVIEW_FIT_RADIUS / Math.tan(Math.min(halfV, halfH)), 80, 340);
+      const dist = THREE.MathUtils.clamp(overviewFitRadius / Math.tan(Math.min(halfV, halfH)), 80, 340);
       controls.maxDistance = dist * 1.3;
       controls.minPolarAngle = 0.05;
-      startFly(OVERVIEW_TARGET, OVERVIEW_TARGET.clone().addScaledVector(OVERVIEW_DIR, dist));
+      startFly(overviewTarget, overviewTarget.clone().addScaledVector(OVERVIEW_DIR, dist));
     } else {
       controls.maxDistance = FOLLOW_MAX_DIST;
       controls.minPolarAngle = 0.5;
@@ -299,8 +302,19 @@ export function createWorld(container) {
     }
   }
 
+  /**
+   * Đổi vùng nhìn khi xem toàn cảnh (vd khu Trường VA); bỏ trống = cả hòn đảo.
+   * @param {{ x: number, z: number } | null} [center]
+   * @param {number} [radius] bán kính cần lọt khung (m)
+   */
+  function setOverviewArea(center = null, radius = OVERVIEW_FIT_RADIUS) {
+    if (center) overviewTarget.set(center.x, 0, center.z);
+    else overviewTarget.copy(ISLAND_CENTER);
+    overviewFitRadius = center ? radius : OVERVIEW_FIT_RADIUS;
+  }
+
   return {
-    scene, camera, renderer, controls, onTap, toScreen, setPanelFocus, update, follow, setOverview, playIntro,
+    scene, camera, renderer, controls, onTap, toScreen, setPanelFocus, update, follow, setOverview, setOverviewArea, playIntro,
     isOverview: () => overview,
   };
 }
