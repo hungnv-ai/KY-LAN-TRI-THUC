@@ -47,6 +47,8 @@ const LOOK_FOV_LANDSCAPE = 70;
 const LOOK_FOV_PORTRAIT = 84;
 const LOOK_FOV_MIN = 32;
 const LOOK_FOV_MAX = 100;
+/** Góc nhìn hẹp nhất khi phóng to tự động (camera dõi theo Kỳ lân đi ra xa) cộng với người chơi tự phóng. */
+const LOOK_FOV_AUTO_MIN = 24;
 const LOOK_PITCH_MAX = 80;
 /** Chỉ vẽ trong bán kính này quanh camera (khối ảnh 360° nằm gọn bên trong; đảo ở rất xa không phải vẽ). */
 const LOOK_FAR = 90;
@@ -65,7 +67,9 @@ const DEG = Math.PI / 180;
  *   playIntro: () => Promise<void>,
  *   setLookAround: (opts: { eye: THREE.Vector3, yaw?: number, pitch?: number } | null) => void,
  *   setLookEye: (eye: THREE.Vector3) => void, setLook: (yaw: number, pitch?: number) => void,
- *   getLook: () => { yaw: number, pitch: number, fov: number } | null, lookInputAt: () => number }}
+ *   setLookAutoZoom: (k: number) => void,
+ *   getLook: () => { yaw: number, pitch: number, fov: number, autoZoom: number } | null, lookFov: () => number,
+ *   lookInputAt: () => number }}
  *   Chế độ nhìn quanh: yaw/pitch tính bằng độ — yaw 0 nhìn về -z, dương = quay sang phải; pitch dương = ngẩng lên.
  */
 export function createWorld(container) {
@@ -334,7 +338,10 @@ export function createWorld(container) {
   }
 
   // ── Đứng nhìn quanh ảnh 360° (Trường VA) ──────────────────────────────
-  /** @type {{ eye: THREE.Vector3, yaw: number, pitch: number, zoom: number, inputAt: number } | null} */
+  /**
+   * `zoom`: người chơi tự phóng (cuộn chuột / chụm ngón); `autoZoom`: phóng tự động (setLookAutoZoom).
+   * @type {{ eye: THREE.Vector3, yaw: number, pitch: number, zoom: number, autoZoom: number, inputAt: number } | null}
+   */
   let look = null;
   const lookTarget = new THREE.Vector3();
   const lookPointers = new Map();
@@ -345,7 +352,7 @@ export function createWorld(container) {
   const clampZoom = (z) => THREE.MathUtils.clamp(z, LOOK_FOV_MIN / lookBaseFov(), LOOK_FOV_MAX / lookBaseFov());
 
   function applyLook() {
-    const fov = lookBaseFov() * look.zoom;
+    const fov = Math.max(LOOK_FOV_AUTO_MIN, lookBaseFov() * look.zoom * look.autoZoom);
     if (Math.abs(camera.fov - fov) > 1e-3) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -419,7 +426,7 @@ export function createWorld(container) {
         controls.enabled = false;
         camera.far = LOOK_FAR;
       }
-      look = { eye: new THREE.Vector3().copy(opts.eye), yaw: opts.yaw ?? 0, pitch: clampPitch(opts.pitch ?? 0), zoom: 1, inputAt: 0 };
+      look = { eye: new THREE.Vector3().copy(opts.eye), yaw: opts.yaw ?? 0, pitch: clampPitch(opts.pitch ?? 0), zoom: 1, autoZoom: 1, inputAt: 0 };
       controls.target.copy(look.eye); // "điểm đang nhìn" cho phần vẽ chi tiết bạn bè gần đó
       applyLook();
       camera.updateProjectionMatrix();
@@ -453,7 +460,16 @@ export function createWorld(container) {
       look.yaw = yaw;
       if (pitch !== undefined) look.pitch = clampPitch(pitch);
     },
-    getLook: () => (look ? { yaw: look.yaw, pitch: look.pitch, fov: camera.fov } : null),
+    /**
+     * Phóng to tự động khi đang nhìn quanh (1 = bình thường, nhỏ hơn = hẹp lại), nhân thêm với mức người chơi tự phóng.
+     * @param {number} k
+     */
+    setLookAutoZoom(k) {
+      if (look) look.autoZoom = k;
+    },
+    getLook: () => (look ? { yaw: look.yaw, pitch: look.pitch, fov: camera.fov, autoZoom: look.autoZoom } : null),
+    /** Góc nhìn dọc (độ) khi nhìn quanh ảnh 360° chưa kể phóng tự động — gồm mức người chơi tự phóng (chưa nhìn quanh: 1). */
+    lookFov: () => lookBaseFov() * (look?.zoom ?? 1),
     /** Lần cuối người chơi tự kéo / phóng ảnh (performance.now(), 0 = chưa). */
     lookInputAt: () => look?.inputAt ?? 0,
   };

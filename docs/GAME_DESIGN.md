@@ -96,8 +96,16 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   `src/data/school.js`): nút 🏫 đưa Kỳ lân vào trường (đảo Kỳ Lân giữ nguyên; 🏝️ hoặc 🏠 để về). Mỗi nơi là một
   ảnh 360° chụp thật — 91 điểm trên 14 sơ đồ tầng thật của Khu 1–4 (cổng & đón tiếp, thư viện & tham vấn, Tiểu học,
   Mầm non, STEM & thí nghiệm, nhà học 6 tầng, nghệ thuật & đa năng, hồ bơi, hội trường & EBR). Kéo màn hình để nhìn
-  quanh; Kỳ lân đứng trước mặt và đi lại được; đi về phía mũi tên trên sàn (hoặc bấm mũi tên / nút nổi / phím E) để
-  sang điểm kế tiếp — ảnh hoà sang ảnh mới như đang bước tới; lên lầu theo mũi tên ⬆️ ở cầu thang.
+  quanh; Kỳ lân đứng trước mặt, chỉ đi trên sàn trống của ảnh (không đứng lên bàn ghế). Bấm mũi tên (hoặc nút nổi /
+  phím E, hoặc tự đi tới cửa) → Kỳ lân đi từng bước tới cửa / chân cầu thang (cửa ở sau lưng thì đi vòng quanh, không
+  xuyên qua camera), bước qua ngưỡng cửa trong lúc ảnh hoà dần sang nơi mới rồi bước vào: vào phòng / lên xuống cầu
+  thang thì camera trong phòng nhìn lại cửa, thấy Kỳ lân đi vào (lên lầu: từ dưới bậc thang đi lên); hành lang thì
+  camera nhìn tiếp về phía trước, Kỳ lân bước ra từ sau lưng người xem. Camera tự quay êm theo Kỳ lân, nhìn hơi về phía
+  trước trên đường đi (đi sát camera thì Kỳ lân bước chậm lại); mũi tên đứng thẳng, chữ rõ (⬆️ lên / ⬇️ xuống lầu,
+  🚶 sang khu khác — thêm dòng nhỏ màu đỏ "Lên Tầng 2" / tên khu phía trên tên nơi tới để nhãn không quá dài),
+  Kỳ lân đứng chỗ không che mũi tên (tính theo bề ngang nhãn trên màn hình).
+  Vào trường có chuông "reng reng"; lần đầu đứng lại ở mỗi nơi, Kỳ lân giới thiệu nơi đó như một bạn học sinh dẫn
+  bạn mới đi tham quan (lời trong `SCHOOL_GUIDE`).
   "Vùng Đất" ở đây là **đi hết trường**: đứng ở một nơi ~1 giây là ghi vào 📒 Sổ tay trường (album ảnh, 79 nơi —
   nhà vệ sinh không tính; 10 khu). Nơi mới +3 XP +5 Xu · đủ một khu +20 XP +30 Xu · đi hết trường +150 XP +300 Xu —
   mỗi nơi chỉ tính một lần (không theo ngày), hai nơi mới cách nhau ≥ 2 giây (`visit_school_room`). Bản đồ nhỏ hiện

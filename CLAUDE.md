@@ -64,7 +64,8 @@ src/
     events.js         # sự kiện theo mùa (lịch MM-DD, thiệp, câu hỏi sự kiện) + activeEventId()
     characters.js     # nhân vật dựng sẵn Kỳ lân Nam / Nữ + ô động tác (ANIMATION_SLOTS) + nhận diện tên clip (CLIP_PATTERNS)
     school.js         # Trường VA thật theo tour VR360: 10 khu, 14 sơ đồ tầng (ảnh thật), 91 điểm chụp 360° (mã ảnh,
-                      #   vị trí trên sơ đồ, hướng bắc, mũi tên nối điểm — cầu thang nối tầng), SCHOOL_VISIT_ROOMS (tính thưởng)
+                      #   vị trí trên sơ đồ, hướng bắc, mũi tên nối điểm — cầu thang nối tầng, sàn trống `free` quanh chỗ
+                      #   đặt máy), SCHOOL_VISIT_ROOMS (tính thưởng), SCHOOL_GUIDE (lời Kỳ lân giới thiệu từng nơi)
   game/               # logic thuần, KHÔNG đụng DOM/Three.js
     progress.js       # mặt tiền duy nhất UI gọi: đọc đồng bộ, ghi bất đồng bộ (trả {state})
     localBackend.js   # luật thưởng chạy trên máy (ngoại tuyến) — giữ khớp với supabase/sql
@@ -79,27 +80,35 @@ src/
   net/
     supabase.js       # client (tải lười), đăng nhập Google, kiểm tra tên miền email
     multiplayer.js    # cùng đảo: Realtime presence/broadcast (hoặc BroadcastChannel khi ngoại tuyến)
-  audio/sfx.js        # âm thanh tổng hợp bằng Web Audio (không file âm thanh), nút tắt tiếng
+  audio/sfx.js        # âm thanh tổng hợp bằng Web Audio (không file âm thanh: bước chân, chuông trường…), nút tắt tiếng
   scene/              # Three.js
     world.js          # renderer, camera, OrbitControls, chạm vào object, lệch khung khi mở bảng,
-                      #   chế độ nhìn quanh ảnh 360° (setLookAround: kéo để xoay, cuộn / chụm 2 ngón để phóng to)
+                      #   chế độ nhìn quanh ảnh 360° (setLookAround: kéo để xoay, cuộn / chụm 2 ngón để phóng to;
+                      #   setLookAutoZoom: phóng tự động khi Kỳ lân đi xa; lookFov: góc nhìn chưa kể phóng tự động)
     lights.js         # ánh sáng + environment map
     islandLayout.js   # KÍCH THƯỚC & bố cục đảo (bán kính cỏ/cát, vị trí Vùng Đất, đường vòng, điểm nhấn,
                       #   đồi HILLS + terrainHeight, cầu gỗ BRIDGE + bridgeHeight) — nguồn sự thật chung
     island.js         # hòn đảo: quảng trường, 5 đường đi + đường vòng, 5 Vùng Đất (cột + cảnh), bãi cát, va chạm, độ cao
                       #   (+ addRegion: vùng ngoài đảo như Trường VA tự lo độ cao & va chạm)
     schoolLayout.js   # Trường VA giữa biển: mỗi điểm chụp một ô riêng (spotOrigin, spotIndexAt), hướng yaw ↔ toạ độ,
-                      #   nhãn mũi tên (⬆️ lên / ⬇️ xuống lầu), đường dẫn ảnh tour (tileUrl, thumbUrl, mapImageUrl) — logic thuần
+                      #   sàn trống (freeRadius, freeScale), chỗ đứng không che mũi tên (restPoint, badgePitch), lối ra
+                      #   (exitPoint), kế hoạch bước qua cửa
+                      #   (arrivalPlan: nhìn lại cửa / đi tiếp, cầu thang STAIR_RISE · STAIR_RUN), nhãn mũi tên (linkLabel:
+                      #   ⬆️ lên / ⬇️ xuống lầu, 🚶 sang khu khác + dòng nhỏ "Lên Tầng 2" / tên khu), đường dẫn ảnh tour
+                      #   (tileUrl, thumbUrl, mapImageUrl) — logic thuần
     panorama.js       # ảnh 360° dạng hộp 6 mặt ghép mảnh (định dạng 3DVista): mờ → nét theo mức, chỉ tải mảnh đang nhìn thấy,
                       #   hàng đợi ưu tiên, giới hạn số mảnh nét (bộ nhớ), hoà ảnh khi chuyển điểm
-    school.js         # sân khấu Trường VA: ảnh 360° của điểm đang đứng (+ điểm sắp tới khi hoà ảnh), mũi tên trên sàn
-                      #   (bấm được, nhãn nơi tới), bóng Kỳ lân, vòng tròn đi lại quanh chỗ đứng (region cho island.addRegion)
+    school.js         # sân khấu Trường VA: ảnh 360° của điểm đang đứng (+ điểm sắp tới: fadeIn → swap → fadeOut khi qua cửa),
+                      #   mũi tên trên sàn + huy hiệu đứng thẳng cỡ cố định (bấm được, nhãn nơi tới — lên / xuống lầu hay
+                      #   sang khu khác thì hai dòng; arrows: bề ngang huy hiệu trên màn hình để Kỳ lân đứng không che),
+                      #   bóng Kỳ lân,
+                      #   chỉ cho đi trên sàn trống (region cho island.addRegion; setFreeWalk khi Kỳ lân tự đi)
     nature.js         # cây cối (InstancedMesh: tán tròn, thông, anh đào, lá vàng, dừa), bụi, đá, nấm, cỏ cao + điểm nhấn:
                       #   hồ sen, cối xay gió, khu cắm trại, chòi nghỉ, vườn đá tre, hải đăng, dù bãi biển
     wildlife.js       # động vật: bướm, thỏ & hươu (chạy trốn khi chạy nhanh tới gần; đi chậm thì cho ăn được), vịt, cua
     mounts.js         # thú cưỡi gắn dưới chân Kỳ lân: ván trượt VA, mây thần (dùng chung geometry)
     treasure.js       # kho báu ẩn: chọn chỗ giấu theo ngày (treasureSpot) + rương lấp lánh nửa vùi
-    movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt
+    movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt, setSpeedScale (đi chậm trong trường)
     pickups.js        # xu vàng rơi & hộp quà bất ngờ (hiển thị + phát hiện nhặt)
     mascot.js         # Kỳ lân VA: lắp ráp thân/đầu, nét mặt, tư thế, emote(), setMood(),
                       #   setVariant('male'|'female'), setCustomModel(glb) (model 3D tải lên + animation đứng/đi/chạy/cảm xúc,
@@ -126,7 +135,7 @@ src/
   ui/                 # DOM
     dom.js            # h() tạo phần tử, formatNumber
     hud.js            # thanh hạng/XP/Xu/chuỗi, thanh Khám phá, số người online, nút âm thanh
-    feedback.js       # toast, hộp thoại xác nhận/chúc mừng, bong bóng thoại
+    feedback.js       # toast, hộp thoại xác nhận/chúc mừng, bong bóng thoại (trượt xuống dưới toast nếu toast che)
     sheet.js          # bảng trượt dùng chung (variant 'side' = không che Kỳ lân)
     controls.js       # bàn phím (mũi tên/WASD/Shift) + cần điều khiển ảo trên điện thoại
     accountView.js    # màn hình đăng nhập + đặt bảng tên
@@ -143,6 +152,7 @@ src/
                       #   (trong trường: ảnh sơ đồ tầng thật + các điểm + hướng đang nhìn)
     badgeTip.js       # chú thích nhỏ cạnh con trỏ (tên mốc khi rê vào huy hiệu bảng tên)
     interactPrompt.js # nút hành động nổi ("🥕 Cho thỏ ăn", "⛏️ Đào kho báu", phím E) — nhiều nguồn, ưu tiên theo priority
+                      #   (điện thoại: nằm giữa cần điều khiển và cột nút nhanh, không đè chỗ chạm)
     maintenanceView.js # màn hình "Đang bảo trì" (Kỳ lân ló đầu + lời nhắn của quản trị)
     quizView.js / wardrobeView.js (+ tab 🦄 Nhân vật) / ranksView.js / todayView.js / quickQuestionView.js
   features/           # điều phối 1 tính năng lớn: nối scene + game + ui (không chứa luật thưởng)
@@ -156,8 +166,11 @@ src/
     menu.js           # các nút điều hướng → mở bảng tương ứng
     quests.js         # nhiệm vụ khám phá (tới điểm nhấn, lên đồi, chạy vòng đảo, tìm thỏ) + cho thú ăn
     treasure.js       # kho báu ẩn: vùng gợi ý trên bản đồ nhỏ, nút ⛏️ Đào, trao thưởng (claim_treasure)
-    school.js         # Kỳ lân đi học (ảnh 360° thật): nút 🏫/🏝️, đi theo mũi tên sang điểm khác (quay → hoà ảnh → bước vào),
-                      #   lên lầu theo cầu thang, đứng ~1 giây → visit_school_room, chỉ thấy người cùng điểm
+    school.js         # Kỳ lân đi học (ảnh 360° thật): nút 🏫/🏝️ (chuông vào học); bấm mũi tên → Kỳ lân đi từng bước tới
+                      #   cửa (vòng quanh camera, không xuyên ống kính; sát camera thì bước chậm lại) → bước qua lúc ảnh hoà dần
+                      #   → bước vào nơi mới (vào phòng / cầu thang: camera nhìn lại cửa; hành lang: bước ra từ sau lưng người
+                      #   xem), camera lò xo êm (≤ 90°/giây); đứng ~1 giây → lời giới thiệu + visit_school_room;
+                      #   chỉ thấy người cùng điểm
     mounts.js         # nút 🛹: đi bộ → ván trượt → mây thần (mở khoá theo km), tốc độ cưỡi, gửi cho người khác thấy
     explore.js        # Khám phá Vùng Đất: chạy, câu hỏi mỗi 100 m, cột Vùng Đất, xu, hộp quà
     social.js         # nhiều người chơi trên đảo + chạm vào Kỳ lân người khác + thiệp sự kiện
