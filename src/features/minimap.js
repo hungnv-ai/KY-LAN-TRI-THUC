@@ -1,5 +1,6 @@
 import { isStationDone } from '../game/progress.js';
 import { BEACH_RADIUS, GRASS_RADIUS, HILLS, LANDMARKS, RING_PATH_RADIUS } from '../scene/islandLayout.js';
+import { inSchool } from '../scene/schoolLayout.js';
 import { createMinimap } from '../ui/minimap.js';
 
 /** Vẽ lại bản đồ sau mỗi khoảng này (giây) — không cần mỗi khung hình. */
@@ -49,7 +50,7 @@ export function setupMinimap({ island, mascot, getPeers, getTargets, getTreasure
       landmarks,
       targets: getTargets?.() ?? [],
       treasure: getTreasure?.() ?? null,
-      peers,
+      peers: peers.filter((pp) => !inSchool(pp.x, pp.z)), // bạn đang ở Trường VA không hiện trên bản đồ đảo
       me: { x: p.x, z: p.z, heading: mascot.object.rotation.y },
     });
   }

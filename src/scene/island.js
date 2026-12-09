@@ -47,6 +47,7 @@ const BEAM_OPACITY_DONE = 0.05;
  *   isFree: (x: number, z: number, margin?: number) => boolean,
  *   setStationDone: (id: string, done: boolean) => void,
  *   addRegion: (region: { contains: Function, groundHeight: Function, resolve: Function }) => void,
+ *   inRegion: (x: number, z: number) => boolean,
  *   update: (delta: number, elapsed: number) => void,
  * }}
  */
@@ -182,7 +183,10 @@ export function setupIsland(scene) {
     regions.push(region);
   }
 
-  return { stations, groundHeight, resolve, randomOpenPoint, addCollider, isFree, setStationDone, addRegion, update };
+  /** Điểm (x, z) có nằm trong một vùng ngoài đảo (vd Trường VA) không. */
+  const inRegion = (x, z) => Boolean(regionAt(x, z));
+
+  return { stations, groundHeight, resolve, randomOpenPoint, addCollider, isFree, setStationDone, addRegion, inRegion, update };
 }
 
 // ── Nền đảo, quảng trường, đường đi ───────────────────────────────────────

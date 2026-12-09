@@ -94,6 +94,30 @@ function shimmer(at, dur, vol = 0.08) {
   src.start(t0);
 }
 
+/** Tiếng gió "vút" (nhiễu lọc dải, tần số trượt từ `from` tới `to`) — khi bước sang chỗ mới. */
+function swoosh(at, dur, from, to, vol = 0.12) {
+  const c = ensureContext();
+  if (!c || muted) return;
+  const t0 = c.currentTime + at;
+  const length = Math.floor(c.sampleRate * dur);
+  const buffer = c.createBuffer(1, length, c.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  const src = c.createBufferSource();
+  src.buffer = buffer;
+  const filter = c.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.value = 1.2;
+  filter.frequency.setValueAtTime(from, t0);
+  filter.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  const gain = c.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.35);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(filter).connect(gain).connect(master);
+  src.start(t0);
+}
+
 // Tần số nốt (Hz).
 const C5 = 523.25;
 const E5 = 659.25;
@@ -167,6 +191,10 @@ export const sfx = {
   bell() {
     [C6, G6, C6].forEach((f, i) => tone(f, i * 0.02, 1.6, { type: 'sine', vol: 0.12 }));
     tone(E6, 0.01, 1.2, { type: 'triangle', vol: 0.06 });
+  },
+  /** Bước sang điểm mới trong Trường VA (ảnh 360°). */
+  whoosh() {
+    swoosh(0, 0.5, 380, 1500);
   },
   /** Trứng nở. */
   hatch() {

@@ -123,8 +123,7 @@ world.renderer.setAnimationLoop((timestamp) => {
   minimap?.update(delta);
   overview?.update(delta);
   labelFader.update(delta, world.isOverview());
-  world.controls.update();
-  world.update(delta);
+  world.update(delta); // gồm cả OrbitControls (bỏ qua khi đang nhìn quanh ảnh 360°)
 
   // Bong bóng thoại nằm ngay trên bảng tên (không đè lên nhau dù zoom gần/xa).
   mascot.object.getWorldPosition(tagPos);
@@ -196,7 +195,7 @@ async function boot() {
   quests = setupQuests({ mascot, wildlife, rewards, fx });
   mounts = setupMounts({ mascot, fx, explore });
   treasure = setupTreasure({ scene: world.scene, island, mascot, rewards, fx });
-  school = setupSchool({ scene: world.scene, world, island, mascot, explore, rewards, fx });
+  school = setupSchool({ scene: world.scene, world, island, mascot, explore, rewards, fx, dayCycle, quality });
 
   social = setupSocial({
     world,
@@ -206,12 +205,11 @@ async function boot() {
     userId: session.userId,
     isMoving: () => explore.isMoving(),
     getMount: () => mounts.current(),
-    onGoTo: (x, z, y) => {
-      school.prepareTeleport(x, z, y); // bạn ở tầng trên trong Trường VA → lên đúng tầng đó
-      explore.teleportNear(x, z);
+    onGoTo: (x, z) => {
+      // Bạn đang ở Trường VA → tới đúng điểm ảnh 360° của bạn; bạn ở trên đảo → chạy tới cạnh bạn.
+      if (!school.goTo(x, z)) explore.teleportNear(x, z);
     },
     applyCharacter: (target, id) => characters.apply(target, id),
-    getLevelY: () => school.motionY(),
     peerVisible: (pos) => school.peerVisible(pos),
   });
 
@@ -234,7 +232,7 @@ async function boot() {
   });
   events = setupEvents({ world, island, mascot, openWardrobe: () => menu.wardrobe() });
   goldenBell = setupGoldenBell({ world, island, mascot, fx, rewards });
-  overview = setupOverview({ world, isMoving: () => explore.isMoving(), inSchool: () => school.inSchool() });
+  overview = setupOverview({ world, isMoving: () => explore.isMoving(), inSchool: () => school.inSchool(), openSchoolMap: () => school.openMap() });
   zoneGrowth = setupZoneGrowth({ world, island });
   minimap = setupMinimap({
     island,

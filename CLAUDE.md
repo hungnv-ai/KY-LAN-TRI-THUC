@@ -37,7 +37,7 @@ docs/HUONG_DAN_TRIEN_KHAI.md # hướng dẫn bấm chuột: Supabase, Google, V
 docs/mascot-reference/ # ẢNH MẪU mascot chuẩn + bảng sticker → cảm xúc — đối chiếu khi chỉnh hình 3D
 index.html            # game: canvas + HUD + thanh điều hướng + bảng trượt + toast + loading
 admin.html            # trang quản trị (/admin) cho giáo viên, BGH, quản trị
-vercel.json           # cache, header bảo mật, cleanUrls
+vercel.json           # cache, header bảo mật, cleanUrls, chuyển tiếp /vr360/ → tour ảnh 360° của trường (vite.config.js: như vậy khi chạy thử)
 public/               # icon, manifest.webmanifest + sw.js (PWA), og-image, maintenance-kylan.webp (ảnh bảo trì)
 supabase/
   sql/01..10_*.sql    # máy chủ: 01 bảng, 02 hàm phụ, 03 RPC người chơi, 04 xã hội, 05 nhân viên,
@@ -63,7 +63,8 @@ src/
     pets.js           # 8 thú cưng + thông số dựng hình (look) + tỉ lệ nở
     events.js         # sự kiện theo mùa (lịch MM-DD, thiệp, câu hỏi sự kiện) + activeEventId()
     characters.js     # nhân vật dựng sẵn Kỳ lân Nam / Nữ + ô động tác (ANIMATION_SLOTS) + nhận diện tên clip (CLIP_PATTERNS)
-    school.js         # sơ đồ Trường VA (theo tour VR360): 8 khu, toà nhà nhiều tầng, ~150 phòng (rect, kiểu bày trí, cửa)
+    school.js         # Trường VA thật theo tour VR360: 10 khu, 14 sơ đồ tầng (ảnh thật), 91 điểm chụp 360° (mã ảnh,
+                      #   vị trí trên sơ đồ, hướng bắc, mũi tên nối điểm — cầu thang nối tầng), SCHOOL_VISIT_ROOMS (tính thưởng)
   game/               # logic thuần, KHÔNG đụng DOM/Three.js
     progress.js       # mặt tiền duy nhất UI gọi: đọc đồng bộ, ghi bất đồng bộ (trả {state})
     localBackend.js   # luật thưởng chạy trên máy (ngoại tuyến) — giữ khớp với supabase/sql
@@ -80,15 +81,19 @@ src/
     multiplayer.js    # cùng đảo: Realtime presence/broadcast (hoặc BroadcastChannel khi ngoại tuyến)
   audio/sfx.js        # âm thanh tổng hợp bằng Web Audio (không file âm thanh), nút tắt tiếng
   scene/              # Three.js
-    world.js          # renderer, camera, OrbitControls, chạm vào object, lệch khung khi mở bảng
+    world.js          # renderer, camera, OrbitControls, chạm vào object, lệch khung khi mở bảng,
+                      #   chế độ nhìn quanh ảnh 360° (setLookAround: kéo để xoay, cuộn / chụm 2 ngón để phóng to)
     lights.js         # ánh sáng + environment map
     islandLayout.js   # KÍCH THƯỚC & bố cục đảo (bán kính cỏ/cát, vị trí Vùng Đất, đường vòng, điểm nhấn,
                       #   đồi HILLS + terrainHeight, cầu gỗ BRIDGE + bridgeHeight) — nguồn sự thật chung
     island.js         # hòn đảo: quảng trường, 5 đường đi + đường vòng, 5 Vùng Đất (cột + cảnh), bãi cát, va chạm, độ cao
                       #   (+ addRegion: vùng ngoài đảo như Trường VA tự lo độ cao & va chạm)
-    schoolLayout.js   # vị trí Trường VA giữa biển (SCHOOL_ORIGIN), tầng (floorY), tường có lỗ cửa, phòng tại điểm — logic thuần
-    school.js         # Trường VA 3D (dựng lười): sân, cổng, phòng, tường thấp, nhiều tầng + mặt ngoài nhà, va chạm theo tầng
-    schoolFurniture.js # bày trí từng kiểu phòng (lớp học, phòng máy, thí nghiệm, thư viện, hội trường, hồ bơi…) → khối cho InstancedMesh
+    schoolLayout.js   # Trường VA giữa biển: mỗi điểm chụp một ô riêng (spotOrigin, spotIndexAt), hướng yaw ↔ toạ độ,
+                      #   nhãn mũi tên (⬆️ lên / ⬇️ xuống lầu), đường dẫn ảnh tour (tileUrl, thumbUrl, mapImageUrl) — logic thuần
+    panorama.js       # ảnh 360° dạng hộp 6 mặt ghép mảnh (định dạng 3DVista): mờ → nét theo mức, chỉ tải mảnh đang nhìn thấy,
+                      #   hàng đợi ưu tiên, giới hạn số mảnh nét (bộ nhớ), hoà ảnh khi chuyển điểm
+    school.js         # sân khấu Trường VA: ảnh 360° của điểm đang đứng (+ điểm sắp tới khi hoà ảnh), mũi tên trên sàn
+                      #   (bấm được, nhãn nơi tới), bóng Kỳ lân, vòng tròn đi lại quanh chỗ đứng (region cho island.addRegion)
     nature.js         # cây cối (InstancedMesh: tán tròn, thông, anh đào, lá vàng, dừa), bụi, đá, nấm, cỏ cao + điểm nhấn:
                       #   hồ sen, cối xay gió, khu cắm trại, chòi nghỉ, vườn đá tre, hải đăng, dù bãi biển
     wildlife.js       # động vật: bướm, thỏ & hươu (chạy trốn khi chạy nhanh tới gần; đi chậm thì cho ăn được), vịt, cua
@@ -104,6 +109,7 @@ src/
     outfits.js        # dựng & gắn trang phục 3D theo item.model
     fx.js             # hạt hiệu ứng (xu, sao, vòng sáng) dùng pool
     nameTag.js        # bảng tên trên đầu: "Họ và tên (Google) - Hạng" / phòng ban, dải màu Nhà, huy hiệu mốc
+                      #   (lockNameTagFov: giữ cỡ như trên đảo khi camera nhìn rộng trong Trường VA)
     remotePlayers.js  # Kỳ lân người khác: nội suy, LOD theo khoảng cách
     quality.js        # tự giảm/tăng chất lượng theo FPS
     stickerBubble.js  # bong bóng sticker cạnh đầu Kỳ lân
@@ -113,6 +119,7 @@ src/
     scenery.js        # cảnh trang trí: mây, nước nông, đảo xa, hoa trên cỏ, chim
     labelFader.js     # biển chữ mờ dần khi ở xa (sprite.userData.fade = { near, far, overview })
     dayCycle.js       # ngày–hoàng hôn–đêm theo giờ VN (?time=19.5 để xem thử): trời, nắng, sao, đèn lồng, đom đóm
+                      #   (setHourOverride: trong Trường VA giữ ánh sáng buổi trưa cho khớp ảnh chụp)
     sea.js            # biển lấp lánh, cá nhảy, thuyền buồm VA
     zoneGrowth.js     # trang trí Vùng Đất theo cấp 0–4 (hoa → pha lê → sao → cầu vồng)
     loader.js         # tải .glb (nhân vật 3D tải lên; clone giữ khung xương, giải nén meshopt)
@@ -130,8 +137,10 @@ src/
     giftShopView.js / petView.js / cardView.js / eventView.js / bellView.js
     peopleView.js     # danh sách người cùng đảo (bấm 👥) + nút "Tới chỗ bạn"
     milestonesView.js # bảng mốc quãng đường (bấm ô 🏃)
-    schoolView.js     # Trường VA: viên 📍 vị trí, bảng chọn tầng (thang máy / cầu thang), 📒 Sổ tay trường
-    minimap.js        # bản đồ nhỏ góc phải: đảo, đường, Vùng Đất, bạn bè, vị trí & hướng của mình (trong trường: các phòng)
+    schoolView.js     # Trường VA: viên 📍 vị trí, 📒 Sổ tay trường (album ảnh), 🗺️ bản đồ tầng thật (bấm nơi đã ghé để tới
+                      #   nhanh), màn che khi vào / rời trường
+    minimap.js        # bản đồ nhỏ góc phải: đảo, đường, Vùng Đất, bạn bè, vị trí & hướng của mình
+                      #   (trong trường: ảnh sơ đồ tầng thật + các điểm + hướng đang nhìn)
     badgeTip.js       # chú thích nhỏ cạnh con trỏ (tên mốc khi rê vào huy hiệu bảng tên)
     interactPrompt.js # nút hành động nổi ("🥕 Cho thỏ ăn", "⛏️ Đào kho báu", phím E) — nhiều nguồn, ưu tiên theo priority
     maintenanceView.js # màn hình "Đang bảo trì" (Kỳ lân ló đầu + lời nhắn của quản trị)
@@ -147,7 +156,8 @@ src/
     menu.js           # các nút điều hướng → mở bảng tương ứng
     quests.js         # nhiệm vụ khám phá (tới điểm nhấn, lên đồi, chạy vòng đảo, tìm thỏ) + cho thú ăn
     treasure.js       # kho báu ẩn: vùng gợi ý trên bản đồ nhỏ, nút ⛏️ Đào, trao thưởng (claim_treasure)
-    school.js         # Kỳ lân đi học: nút 🏫/🏝️, ghé phòng → visit_school_room, thang máy chọn tầng, ẩn người khác tầng
+    school.js         # Kỳ lân đi học (ảnh 360° thật): nút 🏫/🏝️, đi theo mũi tên sang điểm khác (quay → hoà ảnh → bước vào),
+                      #   lên lầu theo cầu thang, đứng ~1 giây → visit_school_room, chỉ thấy người cùng điểm
     mounts.js         # nút 🛹: đi bộ → ván trượt → mây thần (mở khoá theo km), tốc độ cưỡi, gửi cho người khác thấy
     explore.js        # Khám phá Vùng Đất: chạy, câu hỏi mỗi 100 m, cột Vùng Đất, xu, hộp quà
     social.js         # nhiều người chơi trên đảo + chạm vào Kỳ lân người khác + thiệp sự kiện
@@ -156,7 +166,7 @@ src/
     pets.js           # thú cưng của mình + trứng nở khi điểm danh
     events.js         # sự kiện theo mùa: trang trí + nút sự kiện
     goldenBell.js     # Rung Chuông Vàng: lịch trận, điều khiển bảng thi theo đồng hồ máy chủ
-    overview.js       # 🔭 Toàn cảnh đảo (camera bay lên cao / bay về)
+    overview.js       # 🔭 Toàn cảnh đảo (camera bay lên cao / bay về); trong Trường VA: mở bản đồ tầng
     intro.js          # màn chào: camera lượn quanh đảo (mỗi lần vào game, chạm để bỏ qua)
     zoneGrowth.js     # Vùng Đất lớn lên theo XP tháng của Nhà (house_standings, ZONE_GROWTH)
   admin/              # trang quản trị (chỉ chạy trực tuyến)
@@ -212,7 +222,8 @@ src/
     vòng lặp — tái sử dụng biến tạm ở cấp module. Vật trang trí số lượng lớn (cây, cỏ, hoa) phải dùng
     `InstancedMesh` (xem `scene/nature.js`); chi tiết nhỏ đăng ký vào `setDetail` để ẩn khi máy yếu.
 14. **Kích thước đảo:** không ghi cứng bán kính / vị trí trong module — lấy từ `scene/islandLayout.js`
-    (Trường VA: `scene/schoolLayout.js`; sửa sơ đồ phòng trong `data/school.js`).
+    (Trường VA: `scene/schoolLayout.js`; điểm chụp, mũi tên, sơ đồ tầng trong `data/school.js`; ảnh tải qua
+    `SCHOOL_TOUR.BASE_URL` trong `config.js`).
 
 ## Quy trình cho mỗi phiên làm việc
 

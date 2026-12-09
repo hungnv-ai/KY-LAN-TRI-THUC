@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/vr360/:path*", "destination": "https://vr360.vaschools.edu.vn/:path*" }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

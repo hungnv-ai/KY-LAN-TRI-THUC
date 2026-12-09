@@ -167,8 +167,8 @@ export const TREASURE = {
 };
 
 /**
- * Kỳ lân đi học: khu Trường VA (sơ đồ trong src/data/school.js). Ghé mỗi phòng lần đầu → thưởng nhỏ;
- * ghé đủ mọi phòng của một khu → thưởng khu; đi hết cả trường → thưởng lớn. Chỉ nhận một lần (không theo ngày).
+ * Kỳ lân đi học: Trường VA bằng ảnh 360° thật (điểm chụp trong src/data/school.js). Ghé mỗi điểm lần đầu → thưởng nhỏ;
+ * ghé đủ mọi điểm của một khu → thưởng khu; đi hết cả trường → thưởng lớn. Chỉ nhận một lần (không theo ngày).
  */
 export const SCHOOL = {
   ROOM_XP: 3,
@@ -179,6 +179,19 @@ export const SCHOOL = {
   ALL_COINS: 300,
   /** Hai phòng mới cách nhau ít nhất bấy nhiêu giây (máy chủ chặn đi "thần tốc"). */
   MIN_INTERVAL_SEC: 2,
+};
+
+/**
+ * Ảnh 360° & sơ đồ tầng thật của Trường VA lấy từ tour VR360 của trường (vr360.vaschools.edu.vn).
+ * Game gọi qua đường dẫn cùng tên miền `/vr360/` (vercel.json + vite.config.js chuyển tiếp tới trang tour) vì trang
+ * tour chưa cho trang khác dùng ảnh trong WebGL (CORS). Nếu bộ phận IT bật CORS cho trang tour thì có thể đổi thành
+ * 'https://vr360.vaschools.edu.vn/'. (Không đẩy lên máy chủ — chỉ trình duyệt dùng.)
+ */
+export const SCHOOL_TOUR = {
+  BASE_URL: '/vr360/',
+  /** Ảnh sơ đồ tầng: mức 0 nét nhất, mức 1 = một nửa (bản đồ nhỏ dùng mức 1). */
+  MAP_LEVEL_FULL: 0,
+  MAP_LEVEL_SMALL: 1,
 };
 
 /** Thú cưỡi / ván trượt để đi nhanh quanh đảo. `unlockMeters`: tổng quãng đường cần chạy để mở. */

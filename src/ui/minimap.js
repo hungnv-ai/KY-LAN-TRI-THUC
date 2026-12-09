@@ -2,8 +2,17 @@ import { h } from './dom.js';
 
 /** Kích thước vẽ (px, chưa nhân mật độ điểm ảnh). */
 const SIZE = 104;
-/** Trong Trường VA: bản đồ nhỏ thấy bấy nhiêu mét quanh Kỳ lân. */
-const SCHOOL_VIEW_M = 34;
+/** Trong Trường VA: bản đồ nhỏ thấy bấy nhiêu phần cạnh dài của sơ đồ tầng (giới hạn theo đơn vị ảnh sơ đồ). */
+const SCHOOL_VIEW_FRACTION = 0.5;
+const SCHOOL_VIEW_MIN = 360;
+const SCHOOL_VIEW_MAX = 900;
+/** Bán kính hình quạt hướng nhìn (px). */
+const VIEW_CONE_R = 24;
+/** Đứng sát mép sơ đồ: khung nhìn dịch vào trong ảnh, nhưng chấm của mình cách tâm tối đa bấy nhiêu phần bán kính. */
+const SCHOOL_ME_MAX_OFFSET = 0.6;
+const DEG = Math.PI / 180;
+const TITLE_ISLAND = 'Bản đồ đảo — bấm để xem toàn cảnh';
+const TITLE_SCHOOL = 'Sơ đồ tầng — bấm để mở bản đồ Trường VA';
 
 /**
  * Bản đồ nhỏ hình tròn ở góc màn hình: đảo, đường đi, hồ, 5 Vùng Đất, bạn bè (chấm trắng),
@@ -18,75 +27,111 @@ const SCHOOL_VIEW_M = 34;
  *   treasure?: { x: number, z: number, r: number } | null,
  *   peers: { x: number, z: number }[],
  *   me: { x: number, z: number, heading: number },
- *   school?: { rooms: { id: string, rect: number[], visit: boolean, kind: string, color: string }[],
- *     building: number[] | null, visited: Set<string>, me: { x: number, z: number, heading: number },
- *     peers: { x: number, z: number }[] } | null,
+ *   school?: { image: string, w: number, h: number,
+ *     spots: { x: number, y: number, color: string, visited: boolean }[],
+ *     me: { x: number, y: number, bearing: number | null, fov: number }, peers: { x: number, y: number }[] } | null,
  * }) => void }}
+ *   Trong Trường VA: toạ độ theo ảnh sơ đồ tầng (w × h); `bearing`: hướng nhìn, độ theo chiều kim đồng hồ từ phía trên sơ đồ.
  */
 export function createMinimap() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const canvas = h('canvas', { width: SIZE * ratio, height: SIZE * ratio, 'aria-hidden': 'true' });
-  const button = h('button', { class: 'minimap', type: 'button', title: 'Bản đồ đảo — bấm để xem toàn cảnh', 'aria-label': 'Bản đồ đảo, bấm để xem toàn cảnh', onclick: () => document.getElementById('overview-btn')?.click() }, canvas);
+  const button = h('button', { class: 'minimap', type: 'button', title: TITLE_ISLAND, 'aria-label': TITLE_ISLAND, onclick: () => document.getElementById('overview-btn')?.click() }, canvas);
   document.body.append(button);
   const ctx = canvas.getContext('2d');
+  const images = new Map();
+
+  /** Ảnh sơ đồ tầng (tải một lần, vẽ khi đã tải xong). */
+  function mapImage(url) {
+    let img = images.get(url);
+    if (!img) {
+      img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      images.set(url, img);
+    }
+    return img.complete && img.naturalWidth ? img : null;
+  }
+
+  function setTitle(text) {
+    if (button.title === text) return;
+    button.title = text;
+    button.setAttribute('aria-label', text);
+  }
 
   /**
-   * Trong Trường VA: bản đồ quanh Kỳ lân (bán kính SCHOOL_VIEW_M mét) — phòng đã ghé tô màu khu,
-   * phòng chưa ghé viền màu khu, sàn tầng trên (nếu đang ở tầng trên) màu xám.
+   * Trong Trường VA: ảnh sơ đồ tầng thật quanh chỗ đang đứng — các điểm chụp (đã ghé tô màu khu, chưa ghé chấm trắng),
+   * bạn bè cùng tầng (chấm đen), mình (chấm đỏ) và hình quạt hướng đang nhìn.
    */
   function drawSchool(st) {
     const c = SIZE / 2;
-    const k = (c - 3) / SCHOOL_VIEW_M;
-    const px = (x) => c + (x - st.me.x) * k;
-    const py = (z) => c + (z - st.me.z) * k;
+    const view = Math.min(SCHOOL_VIEW_MAX, Math.max(SCHOOL_VIEW_MIN, Math.max(st.w, st.h) * SCHOOL_VIEW_FRACTION));
+    const k = SIZE / view;
+    // Tâm khung nhìn: theo mình nhưng không trượt ra ngoài ảnh sơ đồ (đỡ trống một mảng khi đứng sát mép)…
+    const inside = (me, size) => (size <= view ? size / 2 : Math.min(size - view / 2, Math.max(view / 2, me)));
+    let cx = inside(st.me.x, st.w);
+    let cy = inside(st.me.y, st.h);
+    // …và chấm của mình vẫn nằm gọn trong bản đồ tròn.
+    const maxOff = (view / 2) * SCHOOL_ME_MAX_OFFSET;
+    const off = Math.hypot(st.me.x - cx, st.me.y - cy);
+    if (off > maxOff) {
+      cx = st.me.x + ((cx - st.me.x) * maxOff) / off;
+      cy = st.me.y + ((cy - st.me.y) * maxOff) / off;
+    }
+    const px = (x) => c + (x - cx) * k;
+    const py = (y) => c + (y - cy) * k;
+    const meX = px(st.me.x);
+    const meY = py(st.me.y);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.fillStyle = '#E7E0D1';
+    ctx.fillStyle = '#F4EFE6';
     ctx.fillRect(0, 0, SIZE, SIZE);
-    if (st.building) {
-      const [x0, z0, x1, z1] = st.building;
-      ctx.fillStyle = '#A9D98B';
-      ctx.fillRect(0, 0, SIZE, SIZE);
-      ctx.fillStyle = '#CFC8BC';
-      ctx.fillRect(px(x0), py(z0), (x1 - x0) * k, (z1 - z0) * k);
+    const img = mapImage(st.image);
+    if (img) ctx.drawImage(img, px(0), py(0), st.w * k, st.h * k);
+
+    if (st.me.bearing !== null) {
+      const half = (Math.min(st.me.fov || 90, 150) / 2) * DEG;
+      const dir = st.me.bearing * DEG - Math.PI / 2; // 0° = phía trên sơ đồ
+      const g = ctx.createRadialGradient(meX, meY, 2, meX, meY, VIEW_CONE_R);
+      g.addColorStop(0, 'rgba(200, 16, 46, 0.55)');
+      g.addColorStop(1, 'rgba(200, 16, 46, 0)');
+      ctx.beginPath();
+      ctx.moveTo(meX, meY);
+      ctx.arc(meX, meY, VIEW_CONE_R, dir - half, dir + half);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
     }
-    for (const r of st.rooms) {
-      const [x0, z0, x1, z1] = r.rect;
-      const x = px(x0);
-      const y = py(z0);
-      const w = (x1 - x0) * k;
-      const hh = (z1 - z0) * k;
-      if (x > SIZE || y > SIZE || x + w < 0 || y + hh < 0) continue;
-      if (r.kind === 'pool') {
-        ctx.fillStyle = '#6FBDE6';
-      } else if (!r.visit) {
-        ctx.fillStyle = r.kind === 'corridor' ? '#EFEAE0' : '#D8D2C6';
-      } else {
-        ctx.fillStyle = st.visited.has(r.id) ? r.color : '#FFFFFF';
-      }
-      ctx.fillRect(x, y, w, hh);
-      if (r.visit && r.kind !== 'pool') {
-        ctx.strokeStyle = r.color;
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(x + 0.6, y + 0.6, w - 1.2, hh - 1.2);
-      }
-      if (r.kind === 'stairs') {
-        ctx.font = '8px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(r.id.endsWith('-core') ? '🛗' : '🪜', x + w / 2, y + hh / 2);
-      }
+
+    for (const sp of st.spots) {
+      ctx.beginPath();
+      ctx.arc(px(sp.x), py(sp.y), 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = sp.visited ? sp.color : '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = sp.visited ? '#FFFFFF' : sp.color;
+      ctx.stroke();
     }
     for (const p of st.peers) {
       ctx.beginPath();
-      ctx.arc(px(p.x), py(p.z), 3, 0, Math.PI * 2);
+      ctx.arc(px(p.x) + 3, py(p.y) - 3, 3, 0, Math.PI * 2);
       ctx.fillStyle = '#2E2017';
       ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
     }
-    drawMe(c, c, st.me.heading);
+    ctx.beginPath();
+    ctx.arc(meX, meY, 4.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#C8102E';
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
   }
 
   function draw(state) {
+    setTitle(state.school ? TITLE_SCHOOL : TITLE_ISLAND);
     if (state.school) {
       drawSchool(state.school);
       return;
