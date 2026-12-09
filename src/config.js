@@ -166,6 +166,21 @@ export const TREASURE = {
   DIG_DISTANCE: 1.8,
 };
 
+/**
+ * Kỳ lân đi học: khu Trường VA (sơ đồ trong src/data/school.js). Ghé mỗi phòng lần đầu → thưởng nhỏ;
+ * ghé đủ mọi phòng của một khu → thưởng khu; đi hết cả trường → thưởng lớn. Chỉ nhận một lần (không theo ngày).
+ */
+export const SCHOOL = {
+  ROOM_XP: 3,
+  ROOM_COINS: 5,
+  AREA_XP: 20,
+  AREA_COINS: 30,
+  ALL_XP: 150,
+  ALL_COINS: 300,
+  /** Hai phòng mới cách nhau ít nhất bấy nhiêu giây (máy chủ chặn đi "thần tốc"). */
+  MIN_INTERVAL_SEC: 2,
+};
+
 /** Thú cưỡi / ván trượt để đi nhanh quanh đảo. `unlockMeters`: tổng quãng đường cần chạy để mở. */
 export const MOUNTS = {
   /** Tốc độ khi cưỡi (m/giây) — máy chủ dùng để kiểm tra quãng đường hợp lệ. */

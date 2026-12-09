@@ -92,6 +92,15 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
 - **Kho báu ẩn** (`TREASURE`): mỗi ngày một rương giấu ở chỗ ngẫu nhiên trên đảo (mọi người cùng chỗ).
   Bản đồ nhỏ khoanh vùng gợi ý 💎; lại gần ~7 m thì rương lấp lánh hiện ra; đứng sát → "⛏️ Đào kho báu".
   Cần chạy ≥ 150 m trong ngày; thưởng +15 XP +30 Xu, 25% có thêm một trang phục chưa có; mỗi người 1 lần/ngày.
+- **Kỳ lân đi học — Trường VA** (`SCHOOL`, sơ đồ `src/data/school.js` soạn theo tour VR360 vr360.vaschools.edu.vn):
+  nút 🏫 đưa Kỳ lân tới cổng một khu trường riêng giữa biển (đảo Kỳ Lân giữ nguyên; 🏝️ hoặc 🏠 để về). Trường có
+  8 khu: Sảnh & Tuyển sinh · Sân Đa năng & Nghệ thuật · Khu Tiểu học · Nhà học chính (tầng G–5 + sân thượng) ·
+  Nhà Hội trường (3 tầng: Hội trường, EBR, Thư viện, Trung tâm Tham vấn) · Khu ăn & Bếp · Hồ bơi · Khu Mầm non.
+  "Vùng Đất" ở đây là **đi hết sơ đồ trường**: đứng trong một phòng ~1 giây là ghi vào 📒 Sổ tay trường
+  (107 phòng). Phòng mới +3 XP +5 Xu · đủ một khu +20 XP +30 Xu · đi hết trường +150 XP +300 Xu — mỗi phòng
+  chỉ tính một lần (không theo ngày), hai phòng mới cách nhau ≥ 2 giây (`visit_school_room`). Lên tầng bằng
+  🛗 thang máy / 🪜 cầu thang (nút nổi, phím E) → chọn tầng. Tường thấp kiểu nhà búp bê để nhìn vào phòng;
+  người chơi khác ở tầng khác thì ẩn. Bản đồ nhỏ trong trường vẽ các phòng quanh Kỳ lân (đã ghé tô màu khu).
 
 ## Tính năng mở rộng (đã làm, theo lựa chọn của người dùng)
 

@@ -43,7 +43,8 @@ const SUN_OFFSET = { x: 5, y: 10, z: 6 };
  *   onMilestones?: (reached: object[]) => void  vừa qua mốc quãng đường (máy chủ đã trao thưởng),
  * }} deps
  * @returns {{ update: (delta: number, elapsed: number) => void, isMoving: () => boolean,
- *   teleportNear: (x: number, z: number) => void, setRideSpeed: (speed: number) => void, speed: () => number }}
+ *   teleport: (x: number, z: number) => void, teleportNear: (x: number, z: number) => void,
+ *   setRideSpeed: (speed: number) => void, speed: () => number }}
  */
 export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMilestones }) {
   const movement = createMovement(mascot, island, world.camera);
@@ -324,5 +325,11 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     mascot.emote('wave');
   }
 
-  return { update, isMoving: () => moving, teleportNear, setRideSpeed: movement.setRideSpeed, speed: movement.speed };
+  /** Dịch chuyển Kỳ lân tới đúng (x, z) (vd vào Trường VA, lên tầng). */
+  function teleport(x, z) {
+    movement.teleport(x, z);
+    world.follow(player);
+  }
+
+  return { update, isMoving: () => moving, teleport, teleportNear, setRideSpeed: movement.setRideSpeed, speed: movement.speed };
 }

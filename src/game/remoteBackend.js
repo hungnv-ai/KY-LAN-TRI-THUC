@@ -35,6 +35,7 @@ export function createRemoteBackend(supabase) {
     completeQuest: (id) => rpc('complete_quest', { p_id: id }),
     feedAnimal: () => rpc('feed_animal'),
     claimTreasure: () => rpc('claim_treasure'),
+    visitSchoolRoom: (roomId) => rpc('visit_school_room', { p_room: roomId }),
     listCharacters: () => rpc('list_characters'),
     setCharacter: (id) => rpc('set_character', { p_id: id }),
     sendKudos: (to, kind, message = null, card = null) => rpc('send_kudos', { p_to: to, p_kind: kind, p_message: message, p_card: card }),

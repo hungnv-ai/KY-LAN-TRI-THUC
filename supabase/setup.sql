@@ -102,6 +102,9 @@ alter table public.player_state add column if not exists active_pet text;
 alter table public.player_state add column if not exists egg_progress int not null default 0;
 -- Mốc quãng đường đã nhận thưởng (id trong MILESTONES.LIST).
 alter table public.player_state add column if not exists milestones text[] not null default '{}';
+-- Kỳ lân đi học: các phòng trong Trường VA đã ghé (id trong SCHOOL.ROOMS) + lần ghé phòng mới gần nhất.
+alter table public.player_state add column if not exists school_rooms text[] not null default '{}';
+alter table public.player_state add column if not exists school_last_at timestamptz;
 -- Nhân vật đang dùng (id trong bảng characters, 11_characters.sql).
 alter table public.player_state add column if not exists character_id text not null default 'kylan-nam';
 -- Người chơi đã tự chọn nhân vật chưa? Chưa chọn → dùng nhân vật mặc định do quản trị đặt (DEFAULT_CHARACTER).
@@ -567,6 +570,7 @@ begin
       'eggNeed', public._cfgn('PETS', 'EGG_DAYS', 3)
     ),
     'milestones', to_jsonb(s.milestones),
+    'schoolRooms', to_jsonb(s.school_rooms),
     'character', public._effective_character(s.character_chosen, s.character_id),
     'daily', jsonb_build_object(
       'day', d.day,
@@ -2535,6 +2539,85 @@ end;
 $$;
 
 
+-- >>> 14_school.sql
+-- ════════════════════════════════════════════════════════════════════════
+-- Kỳ lân đi học: khu Trường VA. Ghé mỗi phòng lần đầu → thưởng nhỏ; đủ mọi phòng của một khu → thưởng khu;
+-- đi hết cả trường → thưởng lớn. Danh sách phòng & phần thưởng: game_settings 'SCHOOL' (src/config.js +
+-- src/data/school.js). Không theo ngày: mỗi phòng chỉ tính một lần.
+-- ════════════════════════════════════════════════════════════════════════
+
+-- Cột player_state.school_rooms / school_last_at: xem 01_schema.sql.
+
+create or replace function public.visit_school_room(p_room text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._require_player();
+  v_cfg jsonb := public._cfg('SCHOOL');
+  v_room jsonb;
+  v_area text;
+  s player_state;
+  v_rooms text[];
+  v_area_total int;
+  v_area_done int;
+  v_all_total int;
+  v_all_done int;
+  v_xp int;
+  v_coins int;
+  v_area_bonus boolean := false;
+  v_all_bonus boolean := false;
+  r jsonb;
+begin
+  select t.r into v_room from jsonb_array_elements(coalesce(v_cfg -> 'ROOMS', '[]')) as t(r) where t.r ->> 'id' = p_room;
+  if v_room is null then
+    raise exception 'school_room_unknown';
+  end if;
+  select * into s from player_state where user_id = v_uid for update;
+  if p_room = any (s.school_rooms) then
+    return jsonb_build_object('result', null, 'state', public._state_json(v_uid));
+  end if;
+  if s.school_last_at > now() - make_interval(secs => public._cfgn('SCHOOL', 'MIN_INTERVAL_SEC', 2)) then
+    raise exception 'school_too_fast';
+  end if;
+
+  v_rooms := array_append(s.school_rooms, p_room);
+  update player_state set school_rooms = v_rooms, school_last_at = now() where user_id = v_uid;
+
+  v_area := v_room ->> 'area';
+  select count(*), count(*) filter (where t.r ->> 'id' = any (v_rooms)),
+         count(*) filter (where t.r ->> 'area' = v_area),
+         count(*) filter (where t.r ->> 'area' = v_area and t.r ->> 'id' = any (v_rooms))
+    into v_all_total, v_all_done, v_area_total, v_area_done
+  from jsonb_array_elements(v_cfg -> 'ROOMS') as t(r);
+
+  v_xp := public._cfgn('SCHOOL', 'ROOM_XP', 3)::int;
+  v_coins := public._cfgn('SCHOOL', 'ROOM_COINS', 5)::int;
+  if v_area_done >= v_area_total then
+    v_area_bonus := true;
+    v_xp := v_xp + public._cfgn('SCHOOL', 'AREA_XP', 20)::int;
+    v_coins := v_coins + public._cfgn('SCHOOL', 'AREA_COINS', 30)::int;
+  end if;
+  if v_all_done >= v_all_total then
+    v_all_bonus := true;
+    v_xp := v_xp + public._cfgn('SCHOOL', 'ALL_XP', 150)::int;
+    v_coins := v_coins + public._cfgn('SCHOOL', 'ALL_COINS', 300)::int;
+  end if;
+
+  r := public._apply_reward(v_uid, v_xp, v_coins, 'school', jsonb_build_object('room', p_room));
+  return jsonb_build_object(
+    'result', jsonb_build_object(
+      'reward', r,
+      'room', p_room,
+      'area', case when v_area_bonus then v_area end,
+      'all', v_all_bonus,
+      'visited', v_all_done,
+      'total', v_all_total
+    ),
+    'state', public._state_json(v_uid)
+  );
+end;
+$$;
+
+
 -- ── Dữ liệu ban đầu (sinh tự động từ src/ — đừng sửa tay) ──
 insert into public.game_settings (key, value) values ('QUIZ', '{"QUESTIONS_PER_ROUND":5,"TIME_LIMIT_SEC":180,"XP_PER_CORRECT":10,"COINS_PER_CORRECT":5,"XP_PER_TRY":2,"PERFECT_BONUS_XP":20,"PERFECT_BONUS_COINS":10,"REWARDED_ROUNDS_PER_DAY":3}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('CHECK_IN', '{"XP":20,"COINS":15,"STREAK_BONUS_COINS_PER_DAY":2,"STREAK_BONUS_MAX_DAYS":7}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
@@ -2544,6 +2627,7 @@ insert into public.game_settings (key, value) values ('MILESTONES', '{"LIST":[{"
 insert into public.game_settings (key, value) values ('QUESTS', '{"PER_DAY":3,"CATALOG":[{"id":"lake","icon":"🪷","label":"Đi qua cầu gỗ trên Hồ Sen","xp":5,"coins":8},{"id":"windmill","icon":"🌾","label":"Ghé thăm Cối Xay Gió","xp":5,"coins":8},{"id":"camp","icon":"⛺","label":"Sưởi ấm bên lửa trại","xp":5,"coins":8},{"id":"gazebo","icon":"🏮","label":"Nghỉ chân ở Chòi Anh Đào","xp":5,"coins":8},{"id":"rockGarden","icon":"🎋","label":"Dạo Vườn Đá Tre","xp":5,"coins":8},{"id":"lighthouse","icon":"🗼","label":"Leo lên Mũi Hải Đăng","xp":5,"coins":10},{"id":"hilltop","icon":"⛰️","label":"Lên đỉnh Đồi Ngắm Cảnh","xp":5,"coins":10},{"id":"lap","icon":"🏃","label":"Chạy trọn một vòng quanh đảo","xp":10,"coins":15},{"id":"rabbits","icon":"🐇","label":"Tìm 5 chú thỏ","xp":5,"coins":10,"need":5},{"id":"feed","icon":"🥕","label":"Cho 3 bạn thú ăn","xp":5,"coins":10,"need":3}]}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('FEED', '{"PER_DAY":8,"XP":1,"COINS":2,"COOLDOWN_SEC":3}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('TREASURE', '{"XP":15,"COINS":30,"MIN_DISTANCE":150,"ITEM_CHANCE":0.25,"HINT_RADIUS":9,"REVEAL_DISTANCE":7,"DIG_DISTANCE":1.8}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
+insert into public.game_settings (key, value) values ('SCHOOL', '{"ROOM_XP":3,"ROOM_COINS":5,"AREA_XP":20,"AREA_COINS":30,"ALL_XP":150,"ALL_COINS":300,"MIN_INTERVAL_SEC":2,"ROOMS":[{"id":"gate","area":"front"},{"id":"sanh","area":"front"},{"id":"checkin","area":"front"},{"id":"montessori","area":"front"},{"id":"luuniem","area":"front"},{"id":"tuyensinh","area":"front"},{"id":"vanphong","area":"front"},{"id":"yte","area":"front"},{"id":"santh","area":"front"},{"id":"sanmn","area":"front"},{"id":"sandanang","area":"sports"},{"id":"sankhau","area":"sports"},{"id":"danang1","area":"sports"},{"id":"danang2","area":"sports"},{"id":"amnhac","area":"sports"},{"id":"mythuat","area":"sports"},{"id":"vpth1","area":"primary"},{"id":"vpth2","area":"primary"},{"id":"lopth01","area":"primary"},{"id":"lopth02","area":"primary"},{"id":"lopth03","area":"primary"},{"id":"lopth04","area":"primary"},{"id":"tinhoc4","area":"primary"},{"id":"lopth05","area":"primary"},{"id":"lopth06","area":"primary"},{"id":"lopth07","area":"primary"},{"id":"k3-g-hoa","area":"k3"},{"id":"k3-g-ly","area":"k3"},{"id":"k3-g-stem","area":"k3"},{"id":"k3-g-robot","area":"k3"},{"id":"k3-g-tin1","area":"k3"},{"id":"k3-g-tin2","area":"k3"},{"id":"k3-1-ht","area":"k3"},{"id":"k3-1-l1","area":"k3"},{"id":"k3-1-l2","area":"k3"},{"id":"k3-1-l3","area":"k3"},{"id":"k3-1-tuongtac","area":"k3"},{"id":"k3-1-l4","area":"k3"},{"id":"k3-1-l5","area":"k3"},{"id":"k3-1-l6","area":"k3"},{"id":"k3-1-l7","area":"k3"},{"id":"k3-1-gv","area":"k3"},{"id":"k3-2-l1","area":"k3"},{"id":"k3-2-l2","area":"k3"},{"id":"k3-2-l3","area":"k3"},{"id":"k3-2-l4","area":"k3"},{"id":"k3-2-l5","area":"k3"},{"id":"k3-2-l6","area":"k3"},{"id":"k3-2-l7","area":"k3"},{"id":"k3-2-l8","area":"k3"},{"id":"k3-2-gv","area":"k3"},{"id":"k3-3-l1","area":"k3"},{"id":"k3-3-l2","area":"k3"},{"id":"k3-3-l3","area":"k3"},{"id":"k3-3-l4","area":"k3"},{"id":"k3-3-l5","area":"k3"},{"id":"k3-3-l6","area":"k3"},{"id":"k3-3-l7","area":"k3"},{"id":"k3-3-l8","area":"k3"},{"id":"k3-3-gv","area":"k3"},{"id":"k3-4-l1","area":"k3"},{"id":"k3-4-l2","area":"k3"},{"id":"k3-4-l3","area":"k3"},{"id":"k3-4-vpt","area":"k3"},{"id":"k3-4-l4","area":"k3"},{"id":"k3-4-l5","area":"k3"},{"id":"k3-4-l6","area":"k3"},{"id":"k3-4-l7","area":"k3"},{"id":"k3-4-gv","area":"k3"},{"id":"k3-5-it","area":"k3"},{"id":"k3-5-l1","area":"k3"},{"id":"k3-5-l2","area":"k3"},{"id":"k3-5-l3","area":"k3"},{"id":"k3-5-l4","area":"k3"},{"id":"k3-5-l5","area":"k3"},{"id":"k3-5-gv1","area":"k3"},{"id":"k3-5-thietbi","area":"k3"},{"id":"k3-5-gv2","area":"k3"},{"id":"k3-5-bgh","area":"k3"},{"id":"k3-5-hieupho","area":"k3"},{"id":"k3-5-ht","area":"k3"},{"id":"k3-6-pb1","area":"k3"},{"id":"k3-6-pb2","area":"k3"},{"id":"hall-0-main","area":"hall"},{"id":"hall-0-thietbi","area":"hall"},{"id":"hall-1-hop","area":"hall"},{"id":"hall-1-ebr","area":"hall"},{"id":"hall-1-hop2","area":"hall"},{"id":"hall-1-tv1","area":"hall"},{"id":"hall-1-tv2","area":"hall"},{"id":"hall-2-tv1","area":"hall"},{"id":"hall-2-tv2","area":"hall"},{"id":"hall-2-main","area":"hall"},{"id":"hall-2-tv3","area":"hall"},{"id":"hall-2-tv4","area":"hall"},{"id":"canteen","area":"canteen"},{"id":"khuan","area":"canteen"},{"id":"bep","area":"canteen"},{"id":"hoboi","area":"pool"},{"id":"mn-1","area":"kinder"},{"id":"mn-2","area":"kinder"},{"id":"mn-3","area":"kinder"},{"id":"mn-4","area":"kinder"},{"id":"mn-5","area":"kinder"},{"id":"mn-6","area":"kinder"},{"id":"mn-7","area":"kinder"},{"id":"mn-8","area":"kinder"}]}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('MOUNTS', '{"SPEED":11,"LIST":[{"id":"board","icon":"🛹","name":"Ván trượt VA","unlockMeters":0},{"id":"cloud","icon":"☁️","name":"Mây thần","unlockMeters":5000}]}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('MISSIONS', '{"PER_DAY":3,"CATALOG":[{"id":"checkin","label":"Điểm danh hôm nay","counter":"checkedIn","target":1},{"id":"quiz","label":"Hoàn thành 1 lượt Tri Thức","counter":"quizRounds","target":1},{"id":"stations","label":"Chinh phục 2 Vùng Đất","counter":"stationCount","target":2},{"id":"coins","label":"Nhặt 10 xu vàng","counter":"coinPickups","target":10},{"id":"distance","label":"Chạy 300 m","counter":"distance","target":300},{"id":"runq","label":"Trả lời 2 câu hỏi dọc đường","counter":"runQuestions","target":2},{"id":"gift","label":"Mở 1 hộp quà bất ngờ","counter":"gifts","target":1},{"id":"thanks","label":"Gửi 1 lời cảm ơn","counter":"thanksSent","target":1}],"CHEST_XP":30,"CHEST_COINS":30}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('KUDOS', '{"THANKS_PER_DAY":3,"THANKS_COINS_SENDER":5,"THANKS_COINS_RECEIVER":5,"HEARTS_PER_DAY":20,"MESSAGE_MAX":120}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();

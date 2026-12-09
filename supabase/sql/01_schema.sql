@@ -94,6 +94,9 @@ alter table public.player_state add column if not exists active_pet text;
 alter table public.player_state add column if not exists egg_progress int not null default 0;
 -- Mốc quãng đường đã nhận thưởng (id trong MILESTONES.LIST).
 alter table public.player_state add column if not exists milestones text[] not null default '{}';
+-- Kỳ lân đi học: các phòng trong Trường VA đã ghé (id trong SCHOOL.ROOMS) + lần ghé phòng mới gần nhất.
+alter table public.player_state add column if not exists school_rooms text[] not null default '{}';
+alter table public.player_state add column if not exists school_last_at timestamptz;
 -- Nhân vật đang dùng (id trong bảng characters, 11_characters.sql).
 alter table public.player_state add column if not exists character_id text not null default 'kylan-nam';
 -- Người chơi đã tự chọn nhân vật chưa? Chưa chọn → dùng nhân vật mặc định do quản trị đặt (DEFAULT_CHARACTER).

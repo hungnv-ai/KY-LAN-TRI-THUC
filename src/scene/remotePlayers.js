@@ -14,6 +14,8 @@ const FOLLOW_SPEED = 10;
 const LOD_INTERVAL = 0.5;
 /** Tốc độ giả (m/s) để bánh ván trượt của người khác quay khi họ đang di chuyển. */
 const MOUNT_ANIM_SPEED = 8;
+/** Độ cao đổi đột ngột hơn bấy nhiêu mét (đi thang máy sang tầng khác) → đặt thẳng tới chỗ mới, không trượt. */
+const LEVEL_JUMP = 2;
 
 /**
  * Kỳ lân của người chơi khác: bảng tên (hạng, tên, bộ phận, Nhà), trang phục đúng như họ đã mua,
@@ -21,9 +23,10 @@ const MOUNT_ANIM_SPEED = 8;
  *
  * @param {{ scene: THREE.Scene, island: { groundHeight: (x: number, z: number) => number },
  *   onTap: (object: THREE.Object3D, handler: () => void) => () => void,
- *   onSelect: (id: string) => void, applyCharacter?: (mascot: object, id: string | null | undefined) => void }} deps
+ *   onSelect: (id: string) => void, applyCharacter?: (mascot: object, id: string | null | undefined) => void,
+ *   isVisible?: (position: THREE.Vector3) => boolean }} deps  `isVisible`: ẩn người ở tầng khác (Trường VA)
  */
-export function createRemotePlayers({ scene, island, onTap, onSelect, applyCharacter }) {
+export function createRemotePlayers({ scene, island, onTap, onSelect, applyCharacter, isVisible }) {
   /** @type {Map<string, object>} */
   const players = new Map();
   const tmp = new THREE.Vector3();
@@ -125,12 +128,13 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
   }
 
   /** Nhận vị trí mới. */
-  function setMotion(id, { x, z, ry, s, m = null }) {
+  function setMotion(id, { x, z, ry, s, m = null, y = null }) {
     const p = ensure(id);
-    p.target = { x, z, ry, s, m };
-    if (!p.hasMotion) {
+    p.target = { x, z, ry, s, m, y: typeof y === 'number' ? y : null };
+    if (!p.hasMotion || (p.target.y !== null && Math.abs(p.target.y - p.root.position.y) > LEVEL_JUMP)) {
+      // Lần đầu, hoặc đổi tầng (thang máy) → đặt thẳng tới chỗ mới.
       p.hasMotion = true;
-      p.root.position.set(x, island.groundHeight(x, z), z);
+      p.root.position.set(x, p.target.y ?? island.groundHeight(x, z), z);
       p.root.rotation.y = ry;
       p.root.visible = true;
       lodTimer = 0; // dựng hình ngay ở frame kế tiếp
@@ -195,7 +199,8 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
       const { x, z, ry, s } = p.target;
       p.root.position.x += (x - p.root.position.x) * k;
       p.root.position.z += (z - p.root.position.z) * k;
-      p.root.position.y = island.groundHeight(p.root.position.x, p.root.position.z);
+      p.root.position.y = p.target.y ?? island.groundHeight(p.root.position.x, p.root.position.z);
+      p.root.visible = !isVisible || isVisible(p.root.position);
       const diff = Math.atan2(Math.sin(ry - p.root.rotation.y), Math.cos(ry - p.root.rotation.y));
       p.root.rotation.y += diff * k;
       const lagging = tmp.set(x - p.root.position.x, 0, z - p.root.position.z).length() > 0.05;

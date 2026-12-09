@@ -23,6 +23,8 @@ const listeners = new Set();
 const ERROR_MESSAGES = {
   quest_not_ready: 'Nhiệm vụ này chưa đủ điều kiện.',
   treasure_not_ready: 'Kho báu bị khoá — chạy thêm một chút quanh đảo rồi quay lại đào nhé!',
+  school_room_unknown: 'Phòng này chưa có trong Sổ tay trường — tải lại game để cập nhật nhé.',
+  school_too_fast: 'Đi chậm lại một chút để ngắm phòng nhé!',
   character_not_found: 'Nhân vật này không còn — hãy chọn nhân vật khác.',
   maintenance: 'Game đang bảo trì — bạn quay lại sau ít phút nhé.',
   not_enough_coins: 'Bạn chưa đủ Xu.',
@@ -364,6 +366,21 @@ export function isTreasureFound() {
  */
 export async function claimTreasure() {
   return (await call('claimTreasure')).result;
+}
+
+/** @returns {string[]} id các phòng trong Trường VA đã ghé (Sổ tay trường) */
+export function getSchoolRooms() {
+  return state?.schoolRooms ?? [];
+}
+
+/**
+ * Báo đã ghé một phòng trong Trường VA (máy chủ thưởng lần đầu ghé, thêm thưởng khi xong khu / cả trường).
+ * @param {string} roomId
+ * @returns {Promise<null | { reward: object, room: string, area: string | null, all: boolean, visited: number, total: number }>}
+ *   null = phòng đã ghé trước đó
+ */
+export async function visitSchoolRoom(roomId) {
+  return (await call('visitSchoolRoom', roomId)).result;
 }
 
 /** @returns {Promise<null | object>} phần thưởng rương nhiệm vụ */

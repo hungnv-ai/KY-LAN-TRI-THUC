@@ -7,16 +7,16 @@ import { isSheetOpen, closeSheet } from '../ui/sheet.js';
  * Toàn cảnh đảo: camera bay lên cao để thấy cả 5 Vùng Đất, chuông vàng, người chơi khác…
  * Bấm lại (hoặc bắt đầu chạy) để bay về chỗ Kỳ lân.
  *
- * @param {{ world: object, isMoving: () => boolean }} deps
+ * @param {{ world: object, isMoving: () => boolean, inSchool?: () => boolean }} deps
  * @returns {{ update: () => void }}
  */
-export function setupOverview({ world, isMoving }) {
+export function setupOverview({ world, isMoving, inSchool }) {
   let movedFor = 0;
   const button = setupOverviewButton((on) => {
     if (on && isSheetOpen()) closeSheet();
     world.setOverview(on);
     sfx.pop();
-    if (on) say('Toàn cảnh đảo đây! Kéo để xoay, chụm 2 ngón để phóng to. Bấm ✕ để quay lại 🔭');
+    if (on) say(`Toàn cảnh ${inSchool?.() ? 'Trường VA' : 'đảo'} đây! Kéo để xoay, chụm 2 ngón để phóng to. Bấm ✕ để quay lại 🔭`);
     movedFor = 0;
   });
 

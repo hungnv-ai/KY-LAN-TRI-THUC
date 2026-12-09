@@ -747,6 +747,28 @@ begin
   assert (r -> 'state' -> 'daily' ->> 'treasure')::boolean, 'đánh dấu đã mở kho báu';
   r := claim_treasure();
   assert r -> 'result' = 'null'::jsonb, 'không mở kho báu 2 lần một ngày';
+
+  -- Kỳ lân đi học: ghé phòng lần đầu có thưởng, đủ khu / cả trường có thưởng thêm, không đi "thần tốc".
+  perform test_expect_error($q$select visit_school_room('phong-khong-co')$q$, 'school_room_unknown');
+  r := visit_school_room('hoboi');
+  assert (r -> 'result' -> 'reward' ->> 'coins')::int = 35 and r -> 'result' ->> 'area' = 'pool', 'Hồ bơi: thưởng phòng + thưởng khu (khu 1 phòng)';
+  assert r -> 'state' -> 'schoolRooms' ? 'hoboi', 'ghi nhận phòng đã ghé';
+  perform test_expect_error($q$select visit_school_room('canteen')$q$, 'school_too_fast');
+  perform test_admin();
+  update player_state set school_last_at = now() - interval '1 minute' where user_id = B;
+  perform test_as(B);
+  r := visit_school_room('canteen');
+  assert (r -> 'result' -> 'reward' ->> 'coins')::int = 5 and r -> 'result' -> 'area' = 'null'::jsonb, 'phòng lẻ: chỉ thưởng phòng';
+  r := visit_school_room('hoboi');
+  assert r -> 'result' = 'null'::jsonb, 'mỗi phòng chỉ thưởng một lần';
+  perform test_admin();
+  update player_state set school_last_at = null, school_rooms = (
+    select array_agg(t.r ->> 'id') from jsonb_array_elements(_cfg('SCHOOL') -> 'ROOMS') t(r) where t.r ->> 'id' <> 'mn-8'
+  ) where user_id = B;
+  perform test_as(B);
+  r := visit_school_room('mn-8');
+  assert (r -> 'result' ->> 'all')::boolean and r -> 'result' ->> 'area' = 'kinder', 'phòng cuối: xong khu Mầm non và cả trường';
+  assert (r -> 'result' -> 'reward' ->> 'coins')::int = 335, 'thưởng phòng + khu + cả trường';
 end $$;
 
 select '✔ Tất cả kiểm thử máy chủ đều đạt' as ket_qua;
