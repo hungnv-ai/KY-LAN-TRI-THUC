@@ -22,6 +22,7 @@ const listeners = new Set();
 /** Thông báo lỗi thân thiện theo mã lỗi máy chủ. */
 const ERROR_MESSAGES = {
   quest_not_ready: 'Nhiệm vụ này chưa đủ điều kiện.',
+  treasure_not_ready: 'Kho báu bị khoá — chạy thêm một chút quanh đảo rồi quay lại đào nhé!',
   character_not_found: 'Nhân vật này không còn — hãy chọn nhân vật khác.',
   maintenance: 'Game đang bảo trì — bạn quay lại sau ít phút nhé.',
   not_enough_coins: 'Bạn chưa đủ Xu.',
@@ -350,6 +351,19 @@ export async function completeQuest(id) {
 /** @returns {Promise<null | { xp: number, coins: number, rankUp: object | null }>} null = hết lượt hôm nay */
 export async function feedAnimal() {
   return (await call('feedAnimal')).result;
+}
+
+/** Hôm nay đã mở kho báu ẩn chưa. */
+export function isTreasureFound() {
+  return Boolean(today()?.treasure);
+}
+
+/**
+ * Mở kho báu ẩn (một lần/ngày, cần chạy đủ TREASURE.MIN_DISTANCE m).
+ * @returns {Promise<{ reward: object, item: { id: string, name: string } | null } | null>}
+ */
+export async function claimTreasure() {
+  return (await call('claimTreasure')).result;
 }
 
 /** @returns {Promise<null | object>} phần thưởng rương nhiệm vụ */

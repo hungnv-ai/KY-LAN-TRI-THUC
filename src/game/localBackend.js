@@ -2,6 +2,7 @@ import {
   CHECK_IN,
   EXPLORE,
   FEED,
+  TREASURE,
   GOLDEN_HOURS,
   MISSIONS,
   PETS_CONFIG,
@@ -68,6 +69,7 @@ function createDaily() {
     quests: [],
     feeds: 0,
     lastFeedAt: 0,
+    treasure: false,
   };
 }
 
@@ -468,6 +470,25 @@ export function createLocalBackend() {
       state.daily.feeds = (state.daily.feeds ?? 0) + 1;
       state.daily.lastFeedAt = now;
       return { result: applyReward(FEED.XP, FEED.COINS, 'feed'), state: snapshot() };
+    },
+
+    /** Mở kho báu ẩn (giống claim_treasure trên máy chủ). */
+    async claimTreasure() {
+      rollDaily();
+      if (state.daily.treasure) return { result: null, state: snapshot() };
+      if ((state.daily.distance ?? 0) < TREASURE.MIN_DISTANCE) throw new Error('treasure_not_ready');
+      state.daily.treasure = true;
+      let item = null;
+      if (Math.random() < TREASURE.ITEM_CHANCE) {
+        const event = localActiveEvent();
+        const candidates = ITEMS.filter((it) => it.price > 0 && !it.rank && !it.milestone && !state.owned.includes(it.id) && (!it.event || it.event === event));
+        if (candidates.length) {
+          const pick = candidates[Math.floor(Math.random() * candidates.length)];
+          state.owned.push(pick.id);
+          item = { id: pick.id, name: pick.name };
+        }
+      }
+      return { result: { reward: applyReward(TREASURE.XP, TREASURE.COINS, 'treasure'), item }, state: snapshot() };
     },
 
     async equipPet(petId) {

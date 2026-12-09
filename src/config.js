@@ -150,6 +150,22 @@ export const FEED = {
   COOLDOWN_SEC: 3,
 };
 
+/** Kho báu ẩn: mỗi ngày một rương giấu ở chỗ ngẫu nhiên (mọi người cùng chỗ), mỗi người mở một lần. */
+export const TREASURE = {
+  XP: 15,
+  COINS: 30,
+  /** Phải chạy ít nhất bấy nhiêu mét trong ngày mới mở được (chống bấm ngay khi vào game). */
+  MIN_DISTANCE: 150,
+  /** Xác suất có thêm một món trang phục chưa có (miễn phí). */
+  ITEM_CHANCE: 0.25,
+  /** Bán kính vùng gợi ý trên bản đồ nhỏ (m) — rương nằm đâu đó trong vùng này. */
+  HINT_RADIUS: 9,
+  /** Lại gần trong bấy nhiêu mét thì thấy rương lấp lánh. */
+  REVEAL_DISTANCE: 7,
+  /** Đứng trong bấy nhiêu mét thì hiện nút "Đào kho báu". */
+  DIG_DISTANCE: 1.8,
+};
+
 /** Thú cưỡi / ván trượt để đi nhanh quanh đảo. `unlockMeters`: tổng quãng đường cần chạy để mở. */
 export const MOUNTS = {
   /** Tốc độ khi cưỡi (m/giây) — máy chủ dùng để kiểm tra quãng đường hợp lệ. */

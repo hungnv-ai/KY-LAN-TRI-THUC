@@ -733,6 +733,20 @@ begin
   perform test_as(B);
   r := add_distance(120);
   assert (r ->> 'added')::numeric = 120, 'cưỡi 12 m/giây trong 10 giây hợp lệ';
+
+  -- Kho báu ẩn: cần chạy đủ quãng đường, mỗi ngày mở một lần.
+  perform test_admin();
+  update daily_counters set distance = 50 where user_id = B;
+  perform test_as(B);
+  perform test_expect_error($q$select claim_treasure()$q$, 'treasure_not_ready');
+  perform test_admin();
+  update daily_counters set distance = 400 where user_id = B;
+  perform test_as(B);
+  r := claim_treasure();
+  assert (r -> 'result' -> 'reward' ->> 'coins')::int = 30 and (r -> 'result' -> 'reward' ->> 'xp')::int >= 15, 'mở kho báu +30 Xu +15 XP';
+  assert (r -> 'state' -> 'daily' ->> 'treasure')::boolean, 'đánh dấu đã mở kho báu';
+  r := claim_treasure();
+  assert r -> 'result' = 'null'::jsonb, 'không mở kho báu 2 lần một ngày';
 end $$;
 
 select '✔ Tất cả kiểm thử máy chủ đều đạt' as ket_qua;

@@ -1,4 +1,4 @@
-import { CHECK_IN, MISSIONS } from '../config.js';
+import { CHECK_IN, MISSIONS, TREASURE } from '../config.js';
 import { h, formatNumber } from './dom.js';
 import { openSheet, setSheetContent, isSheetOpen } from './sheet.js';
 
@@ -9,7 +9,8 @@ import { openSheet, setSheetContent, isSheetOpen } from './sheet.js';
  *   getData: () => { checkedIn: boolean, streak: number, missions: { id: string, label: string, target: number,
  *     progress: number, done: boolean }[], chestClaimed: boolean,
  *     quests?: { id: string, icon: string, label: string, xp: number, coins: number, done: boolean,
- *       progress: { value: number, need: number } | null }[] },
+ *       progress: { value: number, need: number } | null }[],
+ *     treasure?: { found: boolean } | null },
  *   onCheckIn: () => Promise<void>,
  *   onClaimChest: () => Promise<void>,
  * }} handlers
@@ -17,7 +18,7 @@ import { openSheet, setSheetContent, isSheetOpen } from './sheet.js';
  */
 export function openToday({ getData, onCheckIn, onClaimChest }) {
   function render() {
-    const { checkedIn, streak, missions, chestClaimed, quests = [] } = getData();
+    const { checkedIn, streak, missions, chestClaimed, quests = [], treasure = null } = getData();
     const allDone = missions.length > 0 && missions.every((m) => m.done);
 
     const checkinBtn = h(
@@ -100,6 +101,19 @@ export function openToday({ getData, onCheckIn, onClaimChest }) {
           ),
         ),
       quests.length > 0 && h('p', { class: 'muted' }, 'Đi tới đúng nơi trên đảo là tự hoàn thành — nơi cần tới có vòng vàng nhấp nháy trên bản đồ nhỏ.'),
+      treasure &&
+        h(
+          'div',
+          { class: `mission ${treasure.found ? 'is-done' : ''}` },
+          h('span', { class: 'mission-check', 'aria-hidden': 'true' }, treasure.found ? '✓' : '💎'),
+          h(
+            'div',
+            { class: 'mission-body' },
+            h('div', { class: 'mission-label' }, treasure.found ? 'Đã tìm thấy kho báu hôm nay!' : 'Kho báu ẩn hôm nay'),
+            h('div', { class: 'muted' }, treasure.found ? 'Mai rương được giấu ở chỗ mới.' : 'Vùng gạch đỏ trên bản đồ nhỏ — lại gần sẽ thấy đất lấp lánh, bấm ⛏️ để đào.'),
+          ),
+          h('span', { class: 'mission-count' }, treasure.found ? '✓' : `+${TREASURE.COINS} Xu`),
+        ),
     );
   }
 

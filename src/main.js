@@ -17,6 +17,7 @@ import { setupMilestones } from './features/milestones.js';
 import { setupMinimap } from './features/minimap.js';
 import { setupMounts } from './features/mounts.js';
 import { setupQuests } from './features/quests.js';
+import { setupTreasure } from './features/treasure.js';
 import { setupCharacters } from './features/characters.js';
 import { setupBadgeTips } from './features/badgeTips.js';
 import { startSession } from './features/session.js';
@@ -81,6 +82,7 @@ let zoneGrowth = null;
 let minimap = null;
 let quests = null;
 let mounts = null;
+let treasure = null;
 
 // ── Vòng lặp duy nhất ───────────────────────────────────────────────────
 const timer = new THREE.Timer();
@@ -113,6 +115,7 @@ world.renderer.setAnimationLoop((timestamp) => {
   wildlife.update(delta, elapsed, mascot.object.position);
   quests?.update(delta);
   mounts?.update(delta, elapsed);
+  treasure?.update(delta, elapsed);
   zoneGrowth?.update(delta, elapsed);
   minimap?.update(delta);
   overview?.update(delta);
@@ -189,6 +192,7 @@ async function boot() {
   });
   quests = setupQuests({ mascot, wildlife, rewards, fx });
   mounts = setupMounts({ mascot, fx, explore });
+  treasure = setupTreasure({ scene: world.scene, island, mascot, rewards, fx });
 
   social = setupSocial({
     world,
@@ -217,12 +221,13 @@ async function boot() {
     onCheckedIn: (result) => pets.handleEgg(result.egg),
     characters,
     questProgress: (id) => quests.progress(id),
+    treasureFound: () => treasure.found(),
   });
   events = setupEvents({ world, island, mascot, openWardrobe: () => menu.wardrobe() });
   goldenBell = setupGoldenBell({ world, island, mascot, fx, rewards });
   overview = setupOverview({ world, isMoving: () => explore.isMoving() });
   zoneGrowth = setupZoneGrowth({ world, island });
-  minimap = setupMinimap({ island, mascot, getPeers: () => social.peerPositions(), getTargets: () => quests.targets() });
+  minimap = setupMinimap({ island, mascot, getPeers: () => social.peerPositions(), getTargets: () => quests.targets(), getTreasure: () => treasure.hint() });
   await playIntro({ world });
 
   // Chạm vào Kỳ lân của mình: cảm xúc ngẫu nhiên + câu nói về 5 giá trị.

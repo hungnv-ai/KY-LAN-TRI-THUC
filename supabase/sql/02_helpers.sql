@@ -270,6 +270,7 @@ begin
       'chestClaimed', d.chest_claimed,
       'missions', public._missions_status(d),
       'feeds', d.feeds,
+      'treasure', d.treasure,
       'quests', public._quests_status(d)
     ),
     'stats', jsonb_build_object(

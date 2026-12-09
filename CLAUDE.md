@@ -43,7 +43,8 @@ supabase/
   sql/01..10_*.sql    # máy chủ: 01 bảng, 02 hàm phụ, 03 RPC người chơi, 04 xã hội, 05 nhân viên,
                       #   06 quyền (luôn chạy cuối), 07 đổi quà, 08 thú cưng, 09 sự kiện, 10 Rung Chuông Vàng,
                       #   11 nhân vật (bảng characters + kho Storage "characters" cho file .glb),
-                      #   12 nhiệm vụ khám phá đảo (complete_quest) + cho thú ăn (feed_animal)
+                      #   12 nhiệm vụ khám phá đảo (complete_quest) + cho thú ăn (feed_animal),
+                      #   13 kho báu ẩn (claim_treasure)
   setup.sql           # SINH TỰ ĐỘNG (npm run gen:sql) — file người dùng dán vào SQL Editor
   tests/              # auth_stub.sql + test_game.sql (npm run test:sql)
 scripts/              # gen-seed.mjs (sinh setup.sql), test-sql.sh
@@ -87,6 +88,7 @@ src/
                       #   hồ sen, cối xay gió, khu cắm trại, chòi nghỉ, vườn đá tre, hải đăng, dù bãi biển
     wildlife.js       # động vật: bướm, thỏ & hươu (chạy trốn khi chạy nhanh tới gần; đi chậm thì cho ăn được), vịt, cua
     mounts.js         # thú cưỡi gắn dưới chân Kỳ lân: ván trượt VA, mây thần (dùng chung geometry)
+    treasure.js       # kho báu ẩn: chọn chỗ giấu theo ngày (treasureSpot) + rương lấp lánh nửa vùi
     movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt
     pickups.js        # xu vàng rơi & hộp quà bất ngờ (hiển thị + phát hiện nhặt)
     mascot.js         # Kỳ lân VA: lắp ráp thân/đầu, nét mặt, tư thế, emote(), setMood(),
@@ -125,7 +127,7 @@ src/
     milestonesView.js # bảng mốc quãng đường (bấm ô 🏃)
     minimap.js        # bản đồ nhỏ góc phải: đảo, đường, Vùng Đất, bạn bè, vị trí & hướng của mình
     badgeTip.js       # chú thích nhỏ cạnh con trỏ (tên mốc khi rê vào huy hiệu bảng tên)
-    interactPrompt.js # nút hành động nổi ("🥕 Cho thỏ ăn", phím E)
+    interactPrompt.js # nút hành động nổi ("🥕 Cho thỏ ăn", "⛏️ Đào kho báu", phím E) — nhiều nguồn, ưu tiên theo priority
     maintenanceView.js # màn hình "Đang bảo trì" (Kỳ lân ló đầu + lời nhắn của quản trị)
     quizView.js / wardrobeView.js (+ tab 🦄 Nhân vật) / ranksView.js / todayView.js / quickQuestionView.js
   features/           # điều phối 1 tính năng lớn: nối scene + game + ui (không chứa luật thưởng)
@@ -138,6 +140,7 @@ src/
     minimap.js        # nối vị trí Kỳ lân / bạn bè / Vùng Đất với bản đồ nhỏ
     menu.js           # các nút điều hướng → mở bảng tương ứng
     quests.js         # nhiệm vụ khám phá (tới điểm nhấn, lên đồi, chạy vòng đảo, tìm thỏ) + cho thú ăn
+    treasure.js       # kho báu ẩn: vùng gợi ý trên bản đồ nhỏ, nút ⛏️ Đào, trao thưởng (claim_treasure)
     mounts.js         # nút 🛹: đi bộ → ván trượt → mây thần (mở khoá theo km), tốc độ cưỡi, gửi cho người khác thấy
     explore.js        # Khám phá Vùng Đất: chạy, câu hỏi mỗi 100 m, cột Vùng Đất, xu, hộp quà
     social.js         # nhiều người chơi trên đảo + chạm vào Kỳ lân người khác + thiệp sự kiện

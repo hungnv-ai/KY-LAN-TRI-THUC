@@ -33,6 +33,7 @@ const settings = {
   MILESTONES: config.MILESTONES,
   QUESTS: config.QUESTS,
   FEED: config.FEED,
+  TREASURE: config.TREASURE,
   MOUNTS: config.MOUNTS,
   MISSIONS: config.MISSIONS,
   KUDOS: config.KUDOS,

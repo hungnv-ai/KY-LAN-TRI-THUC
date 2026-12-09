@@ -13,6 +13,7 @@ const SIZE = 104;
  *   stations: { x: number, z: number, color: string, done: boolean }[],
  *   landmarks: { x: number, z: number, icon: string }[],
  *   targets?: { x: number, z: number }[],
+ *   treasure?: { x: number, z: number, r: number } | null,
  *   peers: { x: number, z: number }[],
  *   me: { x: number, z: number, heading: number },
  * }) => void }}
@@ -60,6 +61,23 @@ export function createMinimap() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const lm of state.landmarks) ctx.fillText(lm.icon, px(lm.x), py(lm.z));
+
+    // Kho báu ẩn: vùng gợi ý nét đứt + 💎 ở giữa (rương nằm đâu đó trong vùng).
+    if (state.treasure) {
+      const t = state.treasure;
+      ctx.save();
+      ctx.setLineDash([3, 2]);
+      ctx.strokeStyle = '#C8102E';
+      ctx.fillStyle = 'rgba(242, 194, 48, 0.28)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(px(t.x), py(t.z), t.r * k, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.font = '9px sans-serif';
+      ctx.fillText('💎', px(t.x), py(t.z));
+    }
 
     // Nhiệm vụ khám phá chưa xong: vòng vàng nhấp nháy quanh nơi cần tới.
     const pulse = 4.5 + Math.sin(performance.now() / 260) * 1.2;

@@ -18,10 +18,11 @@ const LANDMARK_ICONS = [
  *
  * @param {{ island: { stations: { id: string, color: string, position: { x: number, z: number } }[] },
  *   mascot: { object: import('three').Object3D }, getPeers: () => { x: number, z: number }[],
- *   getTargets?: () => { x: number, z: number }[] }} deps
+ *   getTargets?: () => { x: number, z: number }[],
+ *   getTreasure?: () => { x: number, z: number, r: number } | null }} deps
  * @returns {{ update: (delta: number) => void }}
  */
-export function setupMinimap({ island, mascot, getPeers, getTargets }) {
+export function setupMinimap({ island, mascot, getPeers, getTargets, getTreasure }) {
   const map = createMinimap();
   const landmarks = LANDMARK_ICONS.map(([lm, icon]) => ({ x: lm.x, z: lm.z, icon }));
   let timer = 0;
@@ -40,6 +41,7 @@ export function setupMinimap({ island, mascot, getPeers, getTargets }) {
       stations: island.stations.map((s) => ({ x: s.position.x, z: s.position.z, color: s.color, done: isStationDone(s.id) })),
       landmarks,
       targets: getTargets?.() ?? [],
+      treasure: getTreasure?.() ?? null,
       peers: getPeers(),
       me: { x: p.x, z: p.z, heading: mascot.object.rotation.y },
     });

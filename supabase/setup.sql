@@ -140,6 +140,8 @@ create table if not exists public.daily_counters (
 -- Nhiệm vụ khám phá & cho thú ăn (12_quests.sql).
 alter table public.daily_counters add column if not exists quests text[] not null default '{}';
 alter table public.daily_counters add column if not exists feeds int not null default 0;
+-- Kho báu ẩn đã mở hôm nay chưa (13_treasure.sql).
+alter table public.daily_counters add column if not exists treasure boolean not null default false;
 alter table public.daily_counters add column if not exists last_feed_at timestamptz;
 
 create table if not exists public.quiz_rounds (
@@ -582,6 +584,7 @@ begin
       'chestClaimed', d.chest_claimed,
       'missions', public._missions_status(d),
       'feeds', d.feeds,
+      'treasure', d.treasure,
       'quests', public._quests_status(d)
     ),
     'stats', jsonb_build_object(
@@ -2491,6 +2494,47 @@ end;
 $$;
 
 
+-- >>> 13_treasure.sql
+-- ════════════════════════════════════════════════════════════════════════
+-- Kho báu ẩn: mỗi ngày một rương giấu trên đảo (vị trí do trình duyệt tính theo ngày, giống nhau cho
+-- mọi người). Mỗi người mở một lần/ngày, phải chạy đủ TREASURE.MIN_DISTANCE mét trong ngày.
+-- Thưởng: XP + Xu, thỉnh thoảng thêm một món trang phục chưa có (game_settings 'TREASURE').
+-- ════════════════════════════════════════════════════════════════════════
+
+create or replace function public.claim_treasure()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._require_player();
+  d daily_counters := public._daily(v_uid);
+  v_item record;
+  v_item_json jsonb := null;
+  r jsonb;
+begin
+  if d.treasure then
+    return jsonb_build_object('result', null, 'state', public._state_json(v_uid));
+  end if;
+  if d.distance < public._cfgn('TREASURE', 'MIN_DISTANCE', 150) then
+    raise exception 'treasure_not_ready';
+  end if;
+  update daily_counters set treasure = true where user_id = v_uid and day = d.day;
+
+  if random() < public._cfgn('TREASURE', 'ITEM_CHANCE', 0.25) then
+    select i.id, i.name into v_item from items i, player_state s
+    where s.user_id = v_uid and i.price > 0 and i.rank_id is null and i.milestone is null and not (i.id = any (s.owned))
+      and (i.event is null or i.event = public._active_event())
+    order by random() limit 1;
+    if found then
+      update player_state set owned = array_append(owned, v_item.id) where user_id = v_uid;
+      v_item_json := jsonb_build_object('id', v_item.id, 'name', v_item.name);
+    end if;
+  end if;
+
+  r := public._apply_reward(v_uid, public._cfgn('TREASURE', 'XP', 15)::int, public._cfgn('TREASURE', 'COINS', 30)::int, 'treasure');
+  return jsonb_build_object('result', jsonb_build_object('reward', r, 'item', v_item_json), 'state', public._state_json(v_uid));
+end;
+$$;
+
+
 -- ── Dữ liệu ban đầu (sinh tự động từ src/ — đừng sửa tay) ──
 insert into public.game_settings (key, value) values ('QUIZ', '{"QUESTIONS_PER_ROUND":5,"TIME_LIMIT_SEC":180,"XP_PER_CORRECT":10,"COINS_PER_CORRECT":5,"XP_PER_TRY":2,"PERFECT_BONUS_XP":20,"PERFECT_BONUS_COINS":10,"REWARDED_ROUNDS_PER_DAY":3}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('CHECK_IN', '{"XP":20,"COINS":15,"STREAK_BONUS_COINS_PER_DAY":2,"STREAK_BONUS_MAX_DAYS":7}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
@@ -2499,6 +2543,7 @@ insert into public.game_settings (key, value) values ('EXPLORE', '{"WALK_SPEED":
 insert into public.game_settings (key, value) values ('MILESTONES', '{"LIST":[{"id":"km1","meters":1000,"icon":"👟","title":"Bước chân đầu tiên","xp":0,"coins":20},{"id":"km5","meters":5000,"icon":"🏃","title":"Nhà thám hiểm nhỏ","xp":0,"coins":50},{"id":"km10","meters":10000,"icon":"🧭","title":"Lữ khách VA","xp":0,"coins":100,"item":"shoes-traveler"},{"id":"km21","meters":21000,"icon":"🥈","title":"Bán marathon","xp":0,"coins":150},{"id":"km42","meters":42000,"icon":"🏅","title":"Marathon Kỳ Lân","xp":0,"coins":300,"badge":true}]}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('QUESTS', '{"PER_DAY":3,"CATALOG":[{"id":"lake","icon":"🪷","label":"Đi qua cầu gỗ trên Hồ Sen","xp":5,"coins":8},{"id":"windmill","icon":"🌾","label":"Ghé thăm Cối Xay Gió","xp":5,"coins":8},{"id":"camp","icon":"⛺","label":"Sưởi ấm bên lửa trại","xp":5,"coins":8},{"id":"gazebo","icon":"🏮","label":"Nghỉ chân ở Chòi Anh Đào","xp":5,"coins":8},{"id":"rockGarden","icon":"🎋","label":"Dạo Vườn Đá Tre","xp":5,"coins":8},{"id":"lighthouse","icon":"🗼","label":"Leo lên Mũi Hải Đăng","xp":5,"coins":10},{"id":"hilltop","icon":"⛰️","label":"Lên đỉnh Đồi Ngắm Cảnh","xp":5,"coins":10},{"id":"lap","icon":"🏃","label":"Chạy trọn một vòng quanh đảo","xp":10,"coins":15},{"id":"rabbits","icon":"🐇","label":"Tìm 5 chú thỏ","xp":5,"coins":10,"need":5},{"id":"feed","icon":"🥕","label":"Cho 3 bạn thú ăn","xp":5,"coins":10,"need":3}]}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('FEED', '{"PER_DAY":8,"XP":1,"COINS":2,"COOLDOWN_SEC":3}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
+insert into public.game_settings (key, value) values ('TREASURE', '{"XP":15,"COINS":30,"MIN_DISTANCE":150,"ITEM_CHANCE":0.25,"HINT_RADIUS":9,"REVEAL_DISTANCE":7,"DIG_DISTANCE":1.8}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('MOUNTS', '{"SPEED":11,"LIST":[{"id":"board","icon":"🛹","name":"Ván trượt VA","unlockMeters":0},{"id":"cloud","icon":"☁️","name":"Mây thần","unlockMeters":5000}]}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('MISSIONS', '{"PER_DAY":3,"CATALOG":[{"id":"checkin","label":"Điểm danh hôm nay","counter":"checkedIn","target":1},{"id":"quiz","label":"Hoàn thành 1 lượt Tri Thức","counter":"quizRounds","target":1},{"id":"stations","label":"Chinh phục 2 Vùng Đất","counter":"stationCount","target":2},{"id":"coins","label":"Nhặt 10 xu vàng","counter":"coinPickups","target":10},{"id":"distance","label":"Chạy 300 m","counter":"distance","target":300},{"id":"runq","label":"Trả lời 2 câu hỏi dọc đường","counter":"runQuestions","target":2},{"id":"gift","label":"Mở 1 hộp quà bất ngờ","counter":"gifts","target":1},{"id":"thanks","label":"Gửi 1 lời cảm ơn","counter":"thanksSent","target":1}],"CHEST_XP":30,"CHEST_COINS":30}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into public.game_settings (key, value) values ('KUDOS', '{"THANKS_PER_DAY":3,"THANKS_COINS_SENDER":5,"THANKS_COINS_RECEIVER":5,"HEARTS_PER_DAY":20,"MESSAGE_MAX":120}'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now();

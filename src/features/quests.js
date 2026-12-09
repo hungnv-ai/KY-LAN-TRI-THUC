@@ -156,7 +156,7 @@ export function setupQuests({ mascot, wildlife, rewards, fx }) {
   function checkFeed() {
     const animal = isSheetOpen() || isDialogOpen() ? null : wildlife.nearestFeedable(player);
     if (!animal) {
-      hideInteract();
+      hideInteract('feed');
       return;
     }
     if (!hinted) {
@@ -164,6 +164,7 @@ export function setupQuests({ mascot, wildlife, rewards, fx }) {
       say('Đi chậm lại gần thì thú không sợ — bấm nút để cho ăn nhé! 🥕');
     }
     showInteract({
+      source: 'feed',
       key: `${animal.kind}-${animal.index}-${feeding}`,
       icon: ANIMAL_FOOD[animal.kind],
       label: feeding ? 'Đang cho ăn…' : `Cho ${ANIMAL_NAMES[animal.kind]} ăn`,

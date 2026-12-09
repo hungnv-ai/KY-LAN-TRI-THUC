@@ -89,6 +89,9 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   +1 XP +2 Xu; tối đa 8 lần/ngày, cách nhau 3 giây (`FEED`).
 - **Thú cưỡi** (nút 🛹): 🛹 Ván trượt VA (có ngay) · ☁️ Mây thần (mở khi chạy đủ 5 km). Đang cưỡi đi nhanh 11 m/s,
   người khác cũng thấy; chạy nhanh thì thú hoảng chạy — muốn cho ăn hãy xuống đi bộ.
+- **Kho báu ẩn** (`TREASURE`): mỗi ngày một rương giấu ở chỗ ngẫu nhiên trên đảo (mọi người cùng chỗ).
+  Bản đồ nhỏ khoanh vùng gợi ý 💎; lại gần ~7 m thì rương lấp lánh hiện ra; đứng sát → "⛏️ Đào kho báu".
+  Cần chạy ≥ 150 m trong ngày; thưởng +15 XP +30 Xu, 25% có thêm một trang phục chưa có; mỗi người 1 lần/ngày.
 
 ## Tính năng mở rộng (đã làm, theo lựa chọn của người dùng)
 

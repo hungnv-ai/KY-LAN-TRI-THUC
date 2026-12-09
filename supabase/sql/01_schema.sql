@@ -132,6 +132,8 @@ create table if not exists public.daily_counters (
 -- Nhiệm vụ khám phá & cho thú ăn (12_quests.sql).
 alter table public.daily_counters add column if not exists quests text[] not null default '{}';
 alter table public.daily_counters add column if not exists feeds int not null default 0;
+-- Kho báu ẩn đã mở hôm nay chưa (13_treasure.sql).
+alter table public.daily_counters add column if not exists treasure boolean not null default false;
 alter table public.daily_counters add column if not exists last_feed_at timestamptz;
 
 create table if not exists public.quiz_rounds (
