@@ -26,6 +26,7 @@ import { isSheetOpen } from '../ui/sheet.js';
 
 /** Lưu quãng đường vào bộ nhớ sau mỗi chặng này (m), không lưu mỗi frame. */
 const SAVE_DISTANCE_EVERY_M = 10;
+const IDLE_INPUT = { x: 0, y: 0, run: false };
 const SUN_OFFSET = { x: 5, y: 10, z: 6 };
 
 /**
@@ -44,7 +45,8 @@ const SUN_OFFSET = { x: 5, y: 10, z: 6 };
  * }} deps
  * @returns {{ update: (delta: number, elapsed: number) => void, isMoving: () => boolean,
  *   teleport: (x: number, z: number) => void, teleportNear: (x: number, z: number) => void,
- *   setRideSpeed: (speed: number) => void, speed: () => number }}
+ *   setRideSpeed: (speed: number) => void, speed: () => number, setFrozen: (on: boolean) => void }}
+ *   `setFrozen(true)`: tạm bỏ qua phím / cần điều khiển (vd đang chuyển cảnh trong Trường VA).
  */
 export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMilestones }) {
   const movement = createMovement(mascot, island, world.camera);
@@ -58,6 +60,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
   let requesting = false; // đang chờ máy chủ phát câu hỏi
   let flushing = null;
   let moving = false;
+  let frozen = false;
 
   const syncStations = () => island.stations.forEach((s) => island.setStationDone(s.id, isStationDone(s.id)));
   syncStations();
@@ -78,7 +81,10 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
   }
 
   initControls({
-    onFirstMove: () => say('Đi thôi! Chạy tới các cột màu để nhận thử thách Vùng Đất nhé! 🗺️'),
+    // Lời nhắc của đảo — không nói khi đang ở vùng khác (vd Trường VA).
+    onFirstMove: () => {
+      if (!island.inRegion(player.x, player.z)) say('Đi thôi! Chạy tới các cột màu để nhận thử thách Vùng Đất nhé! 🗺️');
+    },
   });
   onHomeClick(() => {
     movement.teleport(0, 0);
@@ -263,7 +269,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     const busy = isSheetOpen() || isDialogOpen();
     setControlsEnabled(!busy);
 
-    const moved = movement.update(delta, readInput());
+    const moved = movement.update(delta, frozen ? IDLE_INPUT : readInput());
     world.follow(player);
     sun.position.set(player.x + SUN_OFFSET.x, player.y + SUN_OFFSET.y, player.z + SUN_OFFSET.z);
     sun.target.position.copy(player);
@@ -331,5 +337,13 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     world.follow(player);
   }
 
-  return { update, isMoving: () => moving, teleport, teleportNear, setRideSpeed: movement.setRideSpeed, speed: movement.speed };
+  return {
+    update,
+    isMoving: () => moving,
+    teleport,
+    teleportNear,
+    setRideSpeed: movement.setRideSpeed,
+    speed: movement.speed,
+    setFrozen: (on) => (frozen = on),
+  };
 }

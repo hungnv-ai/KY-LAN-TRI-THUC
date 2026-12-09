@@ -2570,42 +2570,6 @@ body.is-intro .minimap {
   margin-bottom: 14px;
 }
 
-.floor-list {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.floor-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 2px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.floor-btn:hover:not(:disabled) {
-  border-color: var(--tri-thuc);
-}
-
-.floor-btn.is-current {
-  border-color: var(--tri-thuc);
-  background: #eef5ff;
-  cursor: default;
-}
-
-.floor-btn.is-done strong::after {
-  content: ' ✓';
-  color: var(--success);
-}
-
 .school-areas {
   display: grid;
   gap: 8px;
@@ -2652,31 +2616,232 @@ body.is-intro .minimap {
   color: var(--success);
 }
 
-.school-rooms {
+.school-hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+/* Sổ tay trường: album ảnh 360° thật theo khu. Chưa ghé → ảnh xám có khoá. */
+.school-album {
   display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0 12px 12px;
-  list-style: none;
-}
-
-.school-rooms li {
-  display: flex;
-  align-items: baseline;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  font-size: 14px;
-  opacity: 0.8;
+  padding: 0 10px 12px;
 }
 
-.school-rooms li.is-done {
+@media (min-width: 480px) {
+  .school-album {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.school-photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.school-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  background: var(--cream);
+  filter: grayscale(1) brightness(1.08);
+  opacity: 0.55;
+}
+
+.school-photo.is-visited img,
+.school-photo.is-current img {
+  filter: none;
   opacity: 1;
+}
+
+.school-photo.is-visited:hover {
+  border-color: var(--area);
+}
+
+.school-photo.is-current {
+  border-color: var(--area);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--area) 30%, transparent);
+}
+
+.school-photo-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--surface-glass);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.school-photo.is-visited .school-photo-badge {
+  background: var(--success);
+  color: #fff;
+}
+
+.school-photo-name {
+  padding: 6px 8px 0;
+  overflow: hidden;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.school-room-name {
-  flex: 1;
+.school-photo-place {
+  padding: 0 8px 7px;
+  color: var(--ink-soft);
+  font-size: 11px;
 }
 
-.school-rooms .muted {
+/* Bản đồ tầng thật: thẻ khu · tầng + chấm các điểm. */
+.school-map-tabs {
+  margin-bottom: 10px;
+}
+
+.school-map-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(46, 32, 23, 0.1);
   font-size: 12px;
+  font-weight: 800;
+}
+
+.tab[aria-selected='true'] .school-map-count {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.school-map-count.is-done {
+  background: var(--success);
+  color: #fff;
+}
+
+.school-map {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.school-map img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.school-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 3px solid var(--area, var(--ink));
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+/* Vùng bấm rộng hơn chấm (dễ chạm trên điện thoại). */
+.school-pin::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+}
+
+.school-pin.is-visited {
+  background: var(--area, var(--ink));
+}
+
+.school-pin.is-current {
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  border-color: var(--tri-thuc);
+  background: #fff;
+  font-size: 16px;
+  animation: school-pin-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes school-pin-pulse {
+  50% {
+    box-shadow: 0 0 0 8px rgba(154, 0, 54, 0.2);
+  }
+}
+
+/* Màn che mềm khi vào / rời trường hoặc chờ tải ảnh 360° (nằm dưới HUD và các bảng). */
+.school-veil {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, #fffaf0 0%, var(--cream) 60%, #eadfcb 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+
+.school-veil.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.school-veil-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: min(320px, calc(100vw - 32px));
+  color: var(--ink);
+  font-weight: 700;
+  text-align: center;
+}
+
+.school-veil-icon {
+  font-size: 46px;
+  animation: school-veil-bob 1.1s ease-in-out infinite;
+}
+
+@keyframes school-veil-bob {
+  50% {
+    transform: translateY(-8px) rotate(-6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .school-veil {
+    transition: none;
+  }
+
+  .school-veil-icon,
+  .school-pin.is-current {
+    animation: none;
+  }
 }

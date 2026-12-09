@@ -29,15 +29,15 @@ import { openProfileCard } from '../ui/profileCard.js';
  * hạng, cảm xúc), thẻ hồ sơ khi chạm vào, thả tim / gửi lời cảm ơn.
  *
  * @param {{ world: object, island: object, mascot: object, supabase: object | null, userId: string,
- *   isMoving: () => boolean, getMount?: () => string | null, onGoTo?: (x: number, z: number, y: number) => void,
+ *   isMoving: () => boolean, getMount?: () => string | null, onGoTo?: (x: number, z: number) => void,
  *   applyCharacter?: (target: object, id: string | null | undefined) => void,
- *   getLevelY?: () => number | null, peerVisible?: (pos: import('three').Vector3) => boolean }} deps
- *   `getLevelY`: độ cao gửi kèm vị trí (khu nhiều tầng như Trường VA); `peerVisible`: ẩn Kỳ lân người ở tầng khác.
+ *   peerVisible?: (pos: import('three').Vector3) => boolean }} deps
+ *   `peerVisible`: ẩn Kỳ lân người ở nơi khác (Trường VA: chỉ thấy người cùng điểm ảnh 360°).
  * @returns {{ update: (delta: number, elapsed: number) => void, notifyProfileChanged: () => void,
  *   sendSticker: (stickerId: string) => void, nameTagSprites: () => import('three').Sprite[],
  *   peerPositions: () => { x: number, z: number }[] }}
  */
-export function setupSocial({ world, island, mascot, supabase, userId, isMoving, getMount, onGoTo, applyCharacter, getLevelY, peerVisible }) {
+export function setupSocial({ world, island, mascot, supabase, userId, isMoving, getMount, onGoTo, applyCharacter, peerVisible }) {
   // ── Bảng tên của mình ───────────────────────────────────────────────
   let currentRoom = '';
   const myTag = createNameTag();
@@ -116,7 +116,7 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
         const p = remote.get(id);
         if (!p) return;
         closeSheet();
-        onGoTo?.(p.root.position.x, p.root.position.z, p.root.position.y);
+        onGoTo?.(p.root.position.x, p.root.position.z);
         say(`Tới chỗ ${p.profile?.displayName ?? 'bạn'} rồi! Chạm vào bạn ấy để thả tim nhé ❤️`);
       },
       onView: (id) => openPeer(id),
@@ -191,7 +191,7 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
   function update(delta, elapsed) {
     const pos = mascot.object.position;
     mp.sendMotion(
-      { x: round2(pos.x), z: round2(pos.z), ry: round2(mascot.object.rotation.y), s: isMoving() ? 1 : 0, m: getMount?.() ?? null, y: getLevelY?.() ?? null },
+      { x: round2(pos.x), z: round2(pos.z), ry: round2(mascot.object.rotation.y), s: isMoving() ? 1 : 0, m: getMount?.() ?? null },
       isMoving(),
     );
     remote.update(delta, elapsed, world.controls.target);

@@ -16,7 +16,25 @@ export const NAME_TAG_Y = 2.95;
  * @returns {number}
  */
 export function nameTagPixelHeight(camera, viewportHeight) {
-  return SCREEN_HEIGHT * camera.projectionMatrix.elements[5] * 0.5 * viewportHeight;
+  return SCREEN_HEIGHT * fovZoom(camera) * camera.projectionMatrix.elements[5] * 0.5 * viewportHeight;
+}
+
+/** Đang khoá cỡ: projectionMatrix[5] của góc nhìn tham chiếu (null = không khoá). */
+let lockedProjection = null;
+
+/**
+ * Giữ bảng tên cùng cỡ trên màn hình như khi camera có góc nhìn `fov` — vd trong Trường VA camera nhìn rộng 70–84°
+ * (ảnh 360°) mà bảng tên vẫn to như trên đảo. `null` = bỏ khoá (bảng tên theo góc nhìn thật của camera).
+ *
+ * @param {number | null} fov góc nhìn dọc (độ)
+ */
+export function lockNameTagFov(fov) {
+  lockedProjection = fov == null ? null : 1 / Math.tan((fov * Math.PI) / 360);
+}
+
+/** Hệ số phóng bảng tên với camera này (1 khi không khoá cỡ). */
+function fovZoom(camera) {
+  return lockedProjection == null ? 1 : lockedProjection / camera.projectionMatrix.elements[5];
 }
 const CANVAS_H = 128;
 const HOUSE_COLOR = Object.fromEntries(VALUES.map((v) => [v.id, v.color]));
@@ -53,6 +71,17 @@ export function createNameTag() {
   sprite.center.set(0.5, 0);
   let shiny = false;
   let last = '';
+  let baseWidth = SCREEN_HEIGHT; // chiều rộng sprite khi hệ số phóng = 1
+  let zoom = 1;
+  const applyScale = () => sprite.scale.set(baseWidth * zoom, SCREEN_HEIGHT * zoom, 1);
+  // Góc nhìn camera đổi (vào / rời Trường VA) → phóng bảng tên cho giữ cỡ (xem lockNameTagFov).
+  sprite.onBeforeRender = (renderer, scene, camera) => {
+    const k = fovZoom(camera);
+    if (k === zoom) return;
+    zoom = k;
+    applyScale();
+    sprite.updateMatrixWorld();
+  };
 
   function set({ name, unit, xp, house, badge = null, isMe = false }) {
     const key = `${name}|${unit}|${xp}|${house}|${badge?.label}|${badge?.next}|${isMe}`;
@@ -83,6 +112,8 @@ export function createNameTag() {
     }
     const extra = badge ? badgeW + 12 : 0;
     const width = Math.ceil(Math.max(wTitle, wSub) + 64 + extra);
+    // Chữ dài / ngắn đi → texture cũ trên GPU không giãn được (Three.js cấp phát cố định) → giải phóng để cấp lại.
+    if (canvas.width !== width || canvas.height !== CANVAS_H) texture.dispose();
     canvas.width = width;
     canvas.height = CANVAS_H;
 
@@ -140,7 +171,8 @@ export function createNameTag() {
       : null;
 
     texture.needsUpdate = true;
-    sprite.scale.set((SCREEN_HEIGHT * width) / CANVAS_H, SCREEN_HEIGHT, 1);
+    baseWidth = (SCREEN_HEIGHT * width) / CANVAS_H;
+    applyScale();
   }
 
   /** Hạng cao: bảng tên "thở" ánh sáng nhẹ. */

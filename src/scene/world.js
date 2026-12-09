@@ -17,7 +17,8 @@ const OVERVIEW_DIR = new THREE.Vector3(0.18, 1.05, 0.75).normalize();
 /** Bán kính cần lọt khung khi xem toàn cảnh (đảo + bờ cát, m). */
 const OVERVIEW_FIT_RADIUS = BEACH_RADIUS + 3;
 const OVERVIEW_FOV = 48;
-const DEFAULT_FOV = 35;
+/** Góc nhìn dọc của camera trên đảo (độ). */
+export const DEFAULT_FOV = 35;
 const CAMERA_FLY_SPEED = 2.6;
 /** Màn chào: camera lượn nửa vòng quanh đảo rồi đáp xuống Kỳ lân. */
 const INTRO_SEC = 5;
@@ -37,6 +38,20 @@ const VIEW_SHIFT_SPEED = 6;
 const TAP_THRESHOLD_PX = 6;
 /** Độ cao mặt bục lúc khởi động — LOOK_AT tính theo vị trí này. */
 const FOLLOW_GROUND_Y = 0.18;
+const DEFAULT_FAR = 900;
+/**
+ * Chế độ "đứng nhìn quanh" (ảnh 360° Trường VA): camera đứng yên tại chỗ đặt máy chụp, kéo để xoay,
+ * cuộn chuột / chụm 2 ngón để phóng to. Góc nhìn dọc rộng hơn khi màn hình dựng đứng.
+ */
+const LOOK_FOV_LANDSCAPE = 70;
+const LOOK_FOV_PORTRAIT = 84;
+const LOOK_FOV_MIN = 32;
+const LOOK_FOV_MAX = 100;
+const LOOK_PITCH_MAX = 80;
+/** Chỉ vẽ trong bán kính này quanh camera (khối ảnh 360° nằm gọn bên trong; đảo ở rất xa không phải vẽ). */
+const LOOK_FAR = 90;
+const LOOK_WHEEL_ZOOM = 0.0012;
+const DEG = Math.PI / 180;
 
 /**
  * Renderer, Scene, Camera, OrbitControls và xử lý resize.
@@ -47,13 +62,16 @@ const FOLLOW_GROUND_Y = 0.18;
  *   toScreen: (world: THREE.Vector3) => { x: number, y: number },
  *   setPanelFocus: (open: boolean) => void, update: (delta: number) => void,
  *   follow: (position: THREE.Vector3) => void, setOverview: (on: boolean) => void, isOverview: () => boolean,
- *   setOverviewArea: (center?: { x: number, z: number } | null, radius?: number) => void,
- *   playIntro: () => Promise<void> }}
+ *   playIntro: () => Promise<void>,
+ *   setLookAround: (opts: { eye: THREE.Vector3, yaw?: number, pitch?: number } | null) => void,
+ *   setLookEye: (eye: THREE.Vector3) => void, setLook: (yaw: number, pitch?: number) => void,
+ *   getLook: () => { yaw: number, pitch: number, fov: number } | null, lookInputAt: () => number }}
+ *   Chế độ nhìn quanh: yaw/pitch tính bằng độ — yaw 0 nhìn về -z, dương = quay sang phải; pitch dương = ngẩng lên.
  */
 export function createWorld(container) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 900);
+  const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, DEFAULT_FAR);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -74,11 +92,12 @@ export function createWorld(container) {
   controls.minPolarAngle = 0.5;
   controls.maxPolarAngle = Math.PI / 2 - 0.05; // không cho camera chui xuống dưới mặt đất
 
+  /** Đặt camera phía sau-trên điểm đang nhìn theo hướng mặc định (xa hơn khi màn hình dựng đứng). */
   function frameCamera() {
     const aspect = window.innerWidth / window.innerHeight;
     const dist = aspect < 0.8 ? DIST_PORTRAIT : DIST_LANDSCAPE;
     camera.aspect = aspect;
-    camera.position.copy(LOOK_AT).addScaledVector(VIEW_DIR, dist);
+    camera.position.copy(controls.target).addScaledVector(VIEW_DIR, dist);
     camera.updateProjectionMatrix();
     controls.update();
   }
@@ -86,7 +105,16 @@ export function createWorld(container) {
 
   window.addEventListener('resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
-    frameCamera();
+    if (look) {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      applyLook();
+      camera.updateProjectionMatrix();
+    } else if (overview || flying) {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+    } else {
+      frameCamera();
+    }
   });
 
   // ── Chạm vào object (phân biệt với kéo xoay camera) ──────────────────
@@ -204,8 +232,13 @@ export function createWorld(container) {
   }
 
   function update(delta) {
-    updateIntro(delta);
-    updateFly(delta);
+    if (look) {
+      applyLook();
+    } else {
+      controls.update();
+      updateIntro(delta);
+      updateFly(delta);
+    }
     updateFog();
     const w = window.innerWidth;
     const hgt = window.innerHeight;
@@ -237,7 +270,7 @@ export function createWorld(container) {
   function follow(position) {
     followTarget.set(position.x, position.y + LOOK_AT.y - FOLLOW_GROUND_Y, position.z);
     hasFollow = true;
-    if (overview || flying) return; // đang xem toàn cảnh → không kéo camera theo
+    if (overview || flying || look) return; // đang xem toàn cảnh / nhìn quanh ảnh 360° → không kéo camera theo
     followDelta.subVectors(followTarget, controls.target);
     controls.target.add(followDelta);
     camera.position.add(followDelta);
@@ -245,8 +278,6 @@ export function createWorld(container) {
 
   // ── Toàn cảnh đảo: bay lên cao rồi bay về đúng chỗ cũ ─────────────────
   let overview = false;
-  const overviewTarget = ISLAND_CENTER.clone();
-  let overviewFitRadius = OVERVIEW_FIT_RADIUS;
   let flying = false;
   const saved = { target: new THREE.Vector3(), position: new THREE.Vector3() };
   const fly = { fromT: new THREE.Vector3(), fromP: new THREE.Vector3(), toT: new THREE.Vector3(), toP: new THREE.Vector3(), t: 1 };
@@ -288,10 +319,10 @@ export function createWorld(container) {
       targetFov = OVERVIEW_FOV;
       const halfV = THREE.MathUtils.degToRad(OVERVIEW_FOV / 2);
       const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-      const dist = THREE.MathUtils.clamp(overviewFitRadius / Math.tan(Math.min(halfV, halfH)), 80, 340);
+      const dist = THREE.MathUtils.clamp(OVERVIEW_FIT_RADIUS / Math.tan(Math.min(halfV, halfH)), 80, 340);
       controls.maxDistance = dist * 1.3;
       controls.minPolarAngle = 0.05;
-      startFly(overviewTarget, overviewTarget.clone().addScaledVector(OVERVIEW_DIR, dist));
+      startFly(ISLAND_CENTER, ISLAND_CENTER.clone().addScaledVector(OVERVIEW_DIR, dist));
     } else {
       controls.maxDistance = FOLLOW_MAX_DIST;
       controls.minPolarAngle = 0.5;
@@ -302,19 +333,128 @@ export function createWorld(container) {
     }
   }
 
+  // ── Đứng nhìn quanh ảnh 360° (Trường VA) ──────────────────────────────
+  /** @type {{ eye: THREE.Vector3, yaw: number, pitch: number, zoom: number, inputAt: number } | null} */
+  let look = null;
+  const lookTarget = new THREE.Vector3();
+  const lookPointers = new Map();
+  let pinch = null;
+
+  const lookBaseFov = () => (camera.aspect < 0.8 ? LOOK_FOV_PORTRAIT : LOOK_FOV_LANDSCAPE);
+  const clampPitch = (p) => THREE.MathUtils.clamp(p, -LOOK_PITCH_MAX, LOOK_PITCH_MAX);
+  const clampZoom = (z) => THREE.MathUtils.clamp(z, LOOK_FOV_MIN / lookBaseFov(), LOOK_FOV_MAX / lookBaseFov());
+
+  function applyLook() {
+    const fov = lookBaseFov() * look.zoom;
+    if (Math.abs(camera.fov - fov) > 1e-3) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    const yaw = look.yaw * DEG;
+    const pitch = look.pitch * DEG;
+    camera.position.copy(look.eye);
+    lookTarget.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).add(look.eye);
+    camera.lookAt(lookTarget);
+  }
+
+  const pinchDist = () => {
+    const [a, b] = [...lookPointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  };
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (!look) return;
+    lookPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    renderer.domElement.setPointerCapture?.(e.pointerId);
+    if (lookPointers.size === 2) pinch = { dist: pinchDist(), zoom: look.zoom };
+  });
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    const p = look && lookPointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    look.inputAt = performance.now();
+    if (lookPointers.size >= 2) {
+      if (pinch) look.zoom = clampZoom((pinch.zoom * pinch.dist) / pinchDist());
+      return;
+    }
+    // Kéo ảnh đi theo ngón tay: mỗi px ứng với (góc nhìn dọc / chiều cao màn hình) độ.
+    const degPerPx = camera.fov / window.innerHeight;
+    look.yaw -= dx * degPerPx;
+    look.pitch = clampPitch(look.pitch + dy * degPerPx);
+  });
+  const releaseLookPointer = (e) => {
+    lookPointers.delete(e.pointerId);
+    if (lookPointers.size < 2) pinch = null;
+  };
+  renderer.domElement.addEventListener('pointerup', releaseLookPointer);
+  renderer.domElement.addEventListener('pointercancel', releaseLookPointer);
+  renderer.domElement.addEventListener(
+    'wheel',
+    (e) => {
+      if (!look) return;
+      e.preventDefault();
+      look.zoom = clampZoom(look.zoom * Math.exp(e.deltaY * LOOK_WHEEL_ZOOM));
+      look.inputAt = performance.now();
+    },
+    { passive: false },
+  );
+
   /**
-   * Đổi vùng nhìn khi xem toàn cảnh (vd khu Trường VA); bỏ trống = cả hòn đảo.
-   * @param {{ x: number, z: number } | null} [center]
-   * @param {number} [radius] bán kính cần lọt khung (m)
+   * Bật chế độ nhìn quanh tại `eye` (null = tắt, camera bay về sau lưng Kỳ lân như bình thường).
+   * @param {{ eye: THREE.Vector3, yaw?: number, pitch?: number } | null} opts
    */
-  function setOverviewArea(center = null, radius = OVERVIEW_FIT_RADIUS) {
-    if (center) overviewTarget.set(center.x, 0, center.z);
-    else overviewTarget.copy(ISLAND_CENTER);
-    overviewFitRadius = center ? radius : OVERVIEW_FIT_RADIUS;
+  function setLookAround(opts) {
+    if (opts) {
+      if (!look) {
+        if (overview) {
+          overview = false;
+          controls.maxDistance = FOLLOW_MAX_DIST;
+          controls.minPolarAngle = 0.5;
+        }
+        flying = false;
+        targetFov = DEFAULT_FOV;
+        controls.enabled = false;
+        camera.far = LOOK_FAR;
+      }
+      look = { eye: new THREE.Vector3().copy(opts.eye), yaw: opts.yaw ?? 0, pitch: clampPitch(opts.pitch ?? 0), zoom: 1, inputAt: 0 };
+      controls.target.copy(look.eye); // "điểm đang nhìn" cho phần vẽ chi tiết bạn bè gần đó
+      applyLook();
+      camera.updateProjectionMatrix();
+      return;
+    }
+    if (!look) return;
+    look = null;
+    lookPointers.clear();
+    pinch = null;
+    camera.far = DEFAULT_FAR;
+    camera.fov = DEFAULT_FOV;
+    targetFov = DEFAULT_FOV;
+    controls.enabled = true;
+    controls.target.copy(hasFollow ? followTarget : LOOK_AT);
+    frameCamera();
   }
 
   return {
-    scene, camera, renderer, controls, onTap, toScreen, setPanelFocus, update, follow, setOverview, setOverviewArea, playIntro,
+    scene, camera, renderer, controls, onTap, toScreen, setPanelFocus, update, follow, setOverview, playIntro,
     isOverview: () => overview,
+    setLookAround,
+    /** Dời chỗ đứng nhìn (sang điểm chụp khác), giữ hướng nhìn. @param {THREE.Vector3} eye */
+    setLookEye(eye) {
+      if (!look) return;
+      look.eye.copy(eye);
+      controls.target.copy(eye);
+    },
+    /** Quay hướng nhìn (độ). @param {number} yaw @param {number} [pitch] */
+    setLook(yaw, pitch) {
+      if (!look) return;
+      look.yaw = yaw;
+      if (pitch !== undefined) look.pitch = clampPitch(pitch);
+    },
+    getLook: () => (look ? { yaw: look.yaw, pitch: look.pitch, fov: camera.fov } : null),
+    /** Lần cuối người chơi tự kéo / phóng ảnh (performance.now(), 0 = chưa). */
+    lookInputAt: () => look?.inputAt ?? 0,
   };
 }

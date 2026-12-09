@@ -71,7 +71,8 @@ function glowTexture(inner, outer) {
 /**
  * @param {THREE.Scene} scene
  * @param {{ hemi: THREE.HemisphereLight, ambient: THREE.AmbientLight, sun: THREE.DirectionalLight }} lights
- * @returns {{ update: (delta: number, elapsed: number) => void, isNight: () => boolean, nightFactor: () => number, hour: () => number }}
+ * @returns {{ update: (delta: number, elapsed: number) => void, isNight: () => boolean, nightFactor: () => number, hour: () => number,
+ *   setHourOverride: (h: number | null) => void }}
  */
 export function createDayCycle(scene, lights) {
   const skyCanvas = document.createElement('canvas');
@@ -156,12 +157,14 @@ export function createDayCycle(scene, lights) {
   scene.add(fireflies);
 
   let night = 0;
+  /** Giờ cố định thay cho giờ thật (vd trong ảnh 360° Trường VA chụp ban ngày → ánh sáng buổi trưa). */
+  let hourOverride = null;
   let hour = vnHour();
   let timer = 0;
   const cSky = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
 
   function apply() {
-    hour = vnHour();
+    hour = hourOverride ?? vnHour();
     const { a, b, t } = sample(hour);
     night = THREE.MathUtils.lerp(a.night, b.night, t);
     a.sky.forEach((c, i) => mix(c, b.sky[i], t, cSky[i]));
@@ -208,5 +211,11 @@ export function createDayCycle(scene, lights) {
     }
   }
 
-  return { update, isNight: () => night > 0.5, nightFactor: () => night, hour: () => hour };
+  /** @param {number | null} h giờ cố định (0–24), null = theo giờ Việt Nam thật */
+  function setHourOverride(h) {
+    hourOverride = h;
+    apply();
+  }
+
+  return { update, isNight: () => night > 0.5, nightFactor: () => night, hour: () => hour, setHourOverride };
 }

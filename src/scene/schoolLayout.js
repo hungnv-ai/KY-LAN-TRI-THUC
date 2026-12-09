@@ -1,162 +1,173 @@
-import { SCHOOL_BOUNDS, SCHOOL_BUILDINGS, SCHOOL_ROOMS } from '../data/school.js';
+import { SCHOOL_TOUR } from '../config.js';
+import { SCHOOL_FLOOR_NAMES, SCHOOL_MAPS, SCHOOL_SPOTS } from '../data/school.js';
 
 /**
- * Vị trí & kích thước khu Trường VA trong thế giới 3D — nguồn sự thật chung (giống islandLayout.js cho đảo).
- * Khu trường nằm giữa biển, phía Nam đảo Kỳ Lân (đủ xa để sương mù che đảo), cổng trường quay về phía đảo.
+ * Bố cục Trường VA thật (logic thuần, không Three.js / DOM): mỗi điểm chụp 360° là một "ô" riêng trong
+ * một lưới đặt trên cao, xa hẳn hòn đảo. Kỳ lân đứng trong ô của điểm đang xem; người chơi khác cùng ô
+ * = cùng phòng. Hướng theo quy ước tour 3DVista: yaw 0° = giữa mặt trước của ảnh, dương = quay sang phải.
  */
 
-/** Tâm khu trường trong thế giới (m). Đảo ở gốc toạ độ; biển rộng bán kính 520 m. */
-export const SCHOOL_ORIGIN = { x: 0, z: -330 };
-/** Chiều cao mỗi tầng nhà (m). */
-export const FLOOR_HEIGHT = 4.2;
-/** Mặt sàn tầng G cao hơn mặt biển một chút. */
-export const SCHOOL_GROUND_Y = 0.05;
-/** Chiều cao tường "cắt ngang" (thấp để camera nhìn được vào phòng, như mô hình nhà búp bê). */
-export const WALL_HEIGHT = 1.35;
-export const WALL_THICKNESS = 0.22;
-export const DOOR_WIDTH = 1.7;
+/** 1 mét ngoài đời = bấy nhiêu đơn vị trong game (Kỳ lân cao ~2,6 đơn vị ≈ một bạn nhỏ cao 1,3 m). */
+export const UNITS_PER_METER = 2;
+/** Máy chụp 360° của tour đặt cao 1,7 m (quy ước 3DVista) → mắt camera trong game cao đúng chừng đó. */
+export const EYE_HEIGHT = 1.7 * UNITS_PER_METER;
+/** Kỳ lân đi lại trong vòng tròn bán kính này quanh chỗ đặt máy chụp (đơn vị game). */
+export const WALK_RADIUS = 3.2 * UNITS_PER_METER;
+/** Không cho Kỳ lân lại quá sát camera. */
+export const MIN_RADIUS = 1.1 * UNITS_PER_METER;
+/** Lưới ô: góc (x0, z0), độ cao sàn y, số cột và khoảng cách giữa hai ô (đủ xa để phòng này không thấy phòng kia). */
+const GRID = { x0: -270, z0: -400, y: 400, cols: 10, spacing: 60 };
+/** Biên của cả lưới (để biết một vị trí có đang ở trong trường không). */
+const GRID_ROWS = Math.ceil(SCHOOL_SPOTS.length / GRID.cols);
+const HALF = GRID.spacing / 2;
+const BOUNDS = {
+  x0: GRID.x0 - HALF,
+  x1: GRID.x0 + (GRID.cols - 1) * GRID.spacing + HALF,
+  z0: GRID.z0 - (GRID_ROWS - 1) * GRID.spacing - HALF,
+  z1: GRID.z0 + HALF,
+};
+/** Độ cao sàn của mọi phòng trong trường (đơn vị game). */
+export const SCHOOL_FLOOR_Y = GRID.y;
 
-const [BX0, BZ0, BX1, BZ1] = SCHOOL_BOUNDS;
+const INDEX = new Map(SCHOOL_SPOTS.map((s, i) => [s.id, i]));
+const MAPS = new Map(SCHOOL_MAPS.map((m) => [m.id, m]));
+const DEG = Math.PI / 180;
 
-/** Đổi toạ độ trong trường → thế giới. */
-export function toWorld(x, z) {
-  return { x: x + SCHOOL_ORIGIN.x, z: z + SCHOOL_ORIGIN.z };
+/** @param {string} id @returns {number} thứ tự điểm chụp (-1 nếu không có) */
+export function spotIndex(id) {
+  return INDEX.get(id) ?? -1;
 }
 
-/** Đổi toạ độ thế giới → trong trường. */
-export function toLocal(x, z) {
-  return { x: x - SCHOOL_ORIGIN.x, z: z - SCHOOL_ORIGIN.z };
+/** @param {string} id */
+export function spotById(id) {
+  return SCHOOL_SPOTS[spotIndex(id)] ?? null;
 }
 
-/** Điểm thế giới (x, z) có nằm trong khu trường (kể cả sân trước cổng) không. */
-export function inSchool(x, z, margin = 0) {
-  const p = toLocal(x, z);
-  return p.x >= BX0 - margin && p.x <= BX1 + margin && p.z >= BZ0 - margin && p.z <= BZ1 + margin;
-}
-
-/** Tâm & bán kính bao quanh khu trường (thế giới) — cho Toàn cảnh / bản đồ nhỏ. */
-export const SCHOOL_CENTER = toWorld((BX0 + BX1) / 2, (BZ0 + BZ1) / 2);
-export const SCHOOL_RADIUS = Math.hypot(BX1 - BX0, BZ1 - BZ0) / 2;
-
-/** Toà nhà chứa điểm trong trường (toạ độ trong trường), hoặc null. */
-export function buildingAtLocal(x, z) {
-  return SCHOOL_BUILDINGS.find((b) => x >= b.rect[0] && x <= b.rect[2] && z >= b.rect[1] && z <= b.rect[3]) ?? null;
-}
-
-/** Độ cao mặt sàn của một tầng. */
-export function floorY(floor) {
-  return SCHOOL_GROUND_Y + floor * FLOOR_HEIGHT;
+/** @param {string} id */
+export function mapById(id) {
+  return MAPS.get(id) ?? null;
 }
 
 /**
- * Phòng chứa điểm (toạ độ trong trường) ở đúng toà nhà / tầng; ưu tiên phòng có tường (không phải hành lang).
+ * Tâm ô (chỗ đặt máy chụp, trên mặt sàn) của điểm thứ `index`.
+ * @param {number} index
+ * @returns {{ x: number, y: number, z: number }}
+ */
+export function spotOrigin(index) {
+  return {
+    x: GRID.x0 + (index % GRID.cols) * GRID.spacing,
+    y: GRID.y,
+    z: GRID.z0 - Math.floor(index / GRID.cols) * GRID.spacing,
+  };
+}
+
+/** @param {number} x @param {number} z @returns {boolean} vị trí nằm trong khu Trường VA (lưới ô) */
+export function inSchool(x, z) {
+  return x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= BOUNDS.z1;
+}
+
+/**
+ * Điểm chụp có ô chứa (x, z).
  * @param {number} x
  * @param {number} z
- * @param {string | null} building  toà nhà đang đứng (null = ngoài trời / tầng G không thuộc toà nào)
- * @param {number} floor
+ * @returns {number} thứ tự điểm, -1 nếu ngoài trường
  */
-export function roomAtLocal(x, z, building, floor) {
-  let best = null;
-  for (const r of SCHOOL_ROOMS) {
-    if (r.floor !== floor || (floor > 0 && r.building !== building)) continue;
-    const [x0, z0, x1, z1] = r.rect;
-    if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-    if (!best || (best.walls === false && r.walls !== false)) best = r;
-  }
-  return best;
+export function spotIndexAt(x, z) {
+  if (!inSchool(x, z)) return -1;
+  const col = Math.round((x - GRID.x0) / GRID.spacing);
+  const row = Math.round((GRID.z0 - z) / GRID.spacing);
+  const i = row * GRID.cols + col;
+  return col >= 0 && col < GRID.cols && i >= 0 && i < SCHOOL_SPOTS.length ? i : -1;
 }
 
 /**
- * Khoá "tầng" dùng cho vẽ & va chạm: 'ground' (tầng G của cả trường) hoặc `${building}-${floor}` (tầng trên).
- * @param {string | null} building
- * @param {number} floor
- * @returns {string}
+ * Hướng (độ, quy ước tour) → vectơ đơn vị trên mặt sàn (x, z). Yaw 0 nhìn về -z, 90° về +x.
+ * @param {number} yawDeg
+ * @returns {{ x: number, z: number }}
  */
-export function levelKey(building, floor) {
-  return floor > 0 && building ? `${building}-${floor}` : 'ground';
+export function yawToDir(yawDeg) {
+  return { x: Math.sin(yawDeg * DEG), z: -Math.cos(yawDeg * DEG) };
 }
 
-/** Các phòng theo khoá tầng: Map levelKey → phòng[]. */
-export const LEVEL_ROOMS = SCHOOL_ROOMS.reduce((map, room) => {
-  const key = levelKey(room.building, room.floor);
-  if (!map.has(key)) map.set(key, []);
-  map.get(key).push(room);
-  return map;
-}, new Map());
-
-/** Toà nhà theo id. @param {string} id */
-export function buildingById(id) {
-  return SCHOOL_BUILDINGS.find((b) => b.id === id) ?? null;
+/** @param {number} x @param {number} z @returns {number} yaw (độ, quy ước tour) của hướng (x, z) */
+export function dirToYaw(x, z) {
+  return Math.atan2(x, -z) / DEG;
 }
 
-/**
- * Cửa của phòng: phía ('N' | 'S' | 'E' | 'W') và toạ độ tâm cửa dọc theo tường (x với tường N/S, z với tường E/W).
- * @param {{ rect: number[] }} room
- * @param {string} spec  'S' = giữa tường Nam, 'E0.3' = tường Đông ở 30% chiều dài (tính từ Bắc / Tây)
- * @returns {{ side: string, at: number }}
- */
-export function parseDoor(room, spec) {
-  const side = spec[0];
-  const frac = spec.length > 1 ? Number(spec.slice(1)) : 0.5;
-  const [x0, z0, x1, z1] = room.rect;
-  const at = side === 'N' || side === 'S' ? x0 + (x1 - x0) * frac : z0 + (z1 - z0) * frac;
-  return { side, at };
+/** Chênh lệch góc a − b (độ) trong khoảng [-180, 180). */
+export function angleDiff(a, b) {
+  return ((((a - b + 180) % 360) + 360) % 360) - 180;
+}
+
+/** @param {number} floor @returns {string} 'Tầng G', 'Tầng 2', 'Sân thượng'… */
+export function floorName(floor) {
+  return SCHOOL_FLOOR_NAMES[floor] ?? `Tầng ${floor}`;
+}
+
+/** @param {{ map: string, floor: number }} spot @returns {string} 'Khu 3 · Tầng 2' */
+export function spotPlace(spot) {
+  const map = mapById(spot.map);
+  return `${map?.building ?? 'Trường VA'} · ${floorName(spot.floor)}`;
 }
 
 /**
- * Điểm ngay phía trong một cửa (lùi vào phòng `inset` mét) — chỗ đứng khi vừa lên / xuống tầng.
- * @param {{ rect: number[], doors: string[] }} room
- * @param {number} [inset]
- * @returns {{ x: number, z: number }} toạ độ trong trường
+ * Mũi tên của một điểm, dạng đối tượng.
+ * @param {{ links: (string | number)[][] }} spot
+ * @returns {{ to: string, yaw: number, pitch: number, dist: number, arriveYaw: number }[]}
  */
-export function doorInside(room, inset = 1.2) {
-  const [x0, z0, x1, z1] = room.rect;
-  if (!room.doors.length) return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
-  const { side, at } = parseDoor(room, room.doors[0]);
-  if (side === 'N') return { x: at, z: z0 + inset };
-  if (side === 'S') return { x: at, z: z1 - inset };
-  if (side === 'W') return { x: x0 + inset, z: at };
-  return { x: x1 - inset, z: at };
+export function spotLinks(spot) {
+  return spot.links.map(([to, yaw, pitch, dist, arriveYaw]) => ({ to, yaw, pitch, dist, arriveYaw }));
 }
 
 /**
- * Các khối tường của một phòng (toạ độ trong trường, đã chừa lỗ cửa). Tường nằm phía TRONG mép phòng nên hai
- * phòng sát nhau không chồng tường lên nhau.
- * @param {{ rect: number[], walls: boolean, doors: string[], open: string[] }} room
- * @returns {number[][]} danh sách [x0, z0, x1, z1]
+ * Nhãn mũi tên: đi lên / xuống tầng thì ghi rõ, sang khu khác thì ghi tên khu, cùng tầng thì chỉ tên điểm tới.
+ * @param {{ floor: number, map: string }} from
+ * @param {{ name: string, floor: number, map: string }} to
+ * @returns {{ icon: string, text: string }}
  */
-export function roomWalls(room) {
-  if (room.walls === false) return [];
-  const [x0, z0, x1, z1] = room.rect;
-  const t = WALL_THICKNESS;
-  const out = [];
-  const split = (from, to, side, make) => {
-    const doors = room.doors.filter((d) => d[0] === side).map((d) => parseDoor(room, d).at).sort((a, b) => a - b);
-    let cur = from;
-    for (const at of doors) {
-      const gapA = at - DOOR_WIDTH / 2;
-      if (gapA > cur + 0.05) make(cur, Math.min(gapA, to));
-      cur = Math.max(cur, at + DOOR_WIDTH / 2);
-    }
-    if (to > cur + 0.05) make(cur, to);
-  };
-  for (const side of ['N', 'S', 'E', 'W']) {
-    if (room.open.includes(side)) continue;
-    if (side === 'N') split(x0, x1, side, (a, b) => out.push([a, z0, b, z0 + t]));
-    if (side === 'S') split(x0, x1, side, (a, b) => out.push([a, z1 - t, b, z1]));
-    if (side === 'W') split(z0 + t, z1 - t, side, (a, b) => out.push([x0, a, x0 + t, b]));
-    if (side === 'E') split(z0 + t, z1 - t, side, (a, b) => out.push([x1 - t, a, x1, b]));
-  }
-  return out;
+export function linkLabel(from, to) {
+  const fromMap = mapById(from.map);
+  const toMap = mapById(to.map);
+  if (to.floor > from.floor) return { icon: '⬆️', text: `Lên ${floorName(to.floor)} · ${to.name}` };
+  if (to.floor < from.floor) return { icon: '⬇️', text: `Xuống ${floorName(to.floor)} · ${to.name}` };
+  if (fromMap && toMap && fromMap.building !== toMap.building) return { icon: '🚶', text: `${toMap.building} · ${to.name}` };
+  return { icon: '🚪', text: to.name };
+}
+
+// ── Đường dẫn ảnh của tour VR360 (qua đường dẫn cùng tên miền, xem SCHOOL_TOUR trong config.js) ──
+
+/** @param {string} path đường dẫn trong trang tour, vd 'media/…' */
+export function tourUrl(path) {
+  return `${SCHOOL_TOUR.BASE_URL}${path}`;
 }
 
 /**
- * Cầu thang / thang máy cùng vị trí ở một tầng khác của toà nhà.
- * @param {{ rect: number[], building: string | null }} room  phòng cầu thang đang đứng
- * @param {number} floor  tầng muốn tới
+ * Một ô ảnh 360°.
+ * @param {string} pano mã ảnh
+ * @param {string} face mặt khối: f (trước), r (phải), b (sau), l (trái), u (trên), d (dưới)
+ * @param {number} level 3 (mờ, 512 px) → 1 (nét, 2048 px)
+ * @param {number} row
+ * @param {number} col
  */
-export function stairsOnFloor(room, floor) {
-  return SCHOOL_ROOMS.find(
-    (r) => r.kind === 'stairs' && r.building === room.building && r.floor === floor && r.rect.every((v, i) => v === room.rect[i]),
-  ) ?? null;
+export function tileUrl(pano, face, level, row, col) {
+  return tourUrl(`media/panorama_${pano}_0/${face}/${level}/${row}_${col}.webp`);
+}
+
+/** Ảnh nhỏ toàn cảnh 256×128 của điểm chụp (vài điểm không có → dùng faceUrl). @param {{ pano: string }} spot */
+export function thumbUrl(spot) {
+  return tourUrl(`media/panorama_${spot.pano}_t.webp`);
+}
+
+/** Mặt trước (mờ, 512 px) của ảnh 360° — ảnh thay thế khi điểm không có ảnh nhỏ. @param {{ pano: string }} spot */
+export function faceUrl(spot) {
+  return tileUrl(spot.pano, 'f', 3, 0, 0);
+}
+
+/**
+ * Ảnh sơ đồ tầng.
+ * @param {{ image: string }} map
+ * @param {number} [level] 0 = nét nhất, 1 = một nửa
+ */
+export function mapImageUrl(map, level = SCHOOL_TOUR.MAP_LEVEL_FULL) {
+  return tourUrl(`media/map_${map.image}_vi_${level}.webp`);
 }

@@ -1,292 +1,240 @@
 /**
- * Sơ đồ Trường VA (Kỳ lân đi học) — soạn theo các bản sơ đồ mặt bằng của tour VR360 trường
- * (vr360.vaschools.edu.vn): Sảnh & Tuyển sinh, Sân đa năng, Khu Tiểu học, Nhà học chính 6 tầng (Khu 3),
- * Nhà Hội trường (Hội trường chính, EBR, Thư viện, Trung tâm Tham vấn), Khu ăn & Bếp, Hồ bơi, Khu Mầm non.
+ * Trường VA thật (Kỳ lân đi học) — lấy từ tour ảnh 360° của trường (vr360.vaschools.edu.vn, dựng bằng 3DVista).
+ * Ảnh 360° & ảnh sơ đồ tầng tải thẳng từ trang tour qua đường dẫn `SCHOOL_TOUR.BASE_URL` (src/config.js);
+ * ở đây chỉ có mã ảnh, vị trí trên sơ đồ và các mũi tên nối giữa các điểm chụp.
  *
- * Toạ độ tính bằng mét trong hệ toạ độ riêng của khu trường: x hướng Đông, z hướng Nam, gốc ở giữa sân trường
- * (scene/schoolLayout.js đặt khu trường ra giữa biển). Cổng trường ở phía Nam.
- *
- * Mỗi phòng: { id, name, icon, area, rect: [x0, z0, x1, z1], kind, building?, floor?, doors?, open?, walls?, visit? }
- *   - kind: kiểu bày trí (lớp học, phòng máy, thí nghiệm, sân…) — xem scene/schoolFurniture.js
- *   - doors: cửa trên tường, 'S' = giữa tường Nam, 'E0.3' = tường Đông ở 30% chiều dài (tính từ Bắc / Tây)
- *   - open: các phía không xây tường (nối thẳng sang phòng / hành lang bên cạnh)
- *   - walls: false = khu mở (hành lang, sân), không có tường
- *   - visit: false = không tính vào "đi hết trường" (cầu thang, nhà vệ sinh, kho, hành lang)
+ * Điểm chụp (spot): { id, name, area, map, floor, x, y, north, pano, view, links, visit? }
+ *   - area: khu trong Sổ tay trường (đủ cả khu → thưởng khu); null = không tính (nhà vệ sinh)
+ *   - map / x / y: sơ đồ tầng và vị trí điểm chụp trên ảnh sơ đồ (toạ độ theo w × h của sơ đồ)
+ *   - north: hướng 0° của ảnh 360° trên sơ đồ (độ, theo chiều kim đồng hồ tính từ phía trên); null = chưa rõ
+ *   - floor: tầng (0 = tầng G); pano: mã ảnh 360° trong tour; view: hướng nhìn ban đầu [yaw, pitch] (độ)
+ *   - links: mũi tên tới điểm khác [id, yaw, pitch, khoảng cách (m), yaw khi tới nơi] — yaw dương = bên phải
+ *   - visit: false = đi qua được nhưng không tính vào Sổ tay
  */
 
-/** Các khu của trường (nhóm phòng) — màu dùng cho bản đồ nhỏ & sổ tay. */
+/** Khu trong Sổ tay trường — đủ mọi điểm của khu thì được thưởng khu. */
 export const SCHOOL_AREAS = [
-  { id: 'front', name: 'Sảnh & Tuyển sinh', icon: '🏫', color: '#C8102E' },
-  { id: 'sports', name: 'Sân Đa năng & Nghệ thuật', icon: '🏀', color: '#E07B39' },
-  { id: 'primary', name: 'Khu Tiểu học', icon: '✏️', color: '#2E86DE' },
-  { id: 'k3', name: 'Nhà học chính (Khu 3)', icon: '🏢', color: '#7A4FD6' },
-  { id: 'hall', name: 'Nhà Hội trường', icon: '🎤', color: '#C49C57' },
-  { id: 'canteen', name: 'Khu ăn & Bếp', icon: '🍱', color: '#3BA55C' },
-  { id: 'pool', name: 'Hồ bơi', icon: '🏊', color: '#1FA3C7' },
-  { id: 'kinder', name: 'Khu Mầm non', icon: '🧸', color: '#F2A0C2' },
+  { id: 'k1', icon: '🏫', name: 'Cổng & Đón tiếp', color: '#C8102E' },
+  { id: 'lib', icon: '📚', name: 'Thư viện & Tham vấn', color: '#7A4FD6' },
+  { id: 'k2', icon: '✏️', name: 'Khu Tiểu học', color: '#2E86DE' },
+  { id: 'kinder', icon: '🧸', name: 'Khu Mầm non', color: '#E86BA0' },
+  { id: 'k3-g', icon: '🔬', name: 'STEM & Thí nghiệm', color: '#0E9F9A' },
+  { id: 'k3-low', icon: '🏢', name: 'Khu 3 · Tầng 1–3', color: '#E0A100' },
+  { id: 'k3-high', icon: '🏙️', name: 'Khu 3 · Tầng 4–6', color: '#E07B39' },
+  { id: 'k4', icon: '🎨', name: 'Nghệ thuật & Đa năng', color: '#3BA55C' },
+  { id: 'pool', icon: '🏊', name: 'Hồ bơi', color: '#1FA3C7' },
+  { id: 'k4-up', icon: '🎤', name: 'Hội trường & EBR', color: '#C49C57' },
 ];
 
-/** Nhà nhiều tầng: khung (rect) dùng chung cho mọi tầng, số tầng (0 = tầng G), tên tầng. */
-export const SCHOOL_BUILDINGS = [
-  {
-    id: 'k3',
-    name: 'Nhà học chính',
-    rect: [-62, -6, -6, 18],
-    floors: ['Tầng G', 'Tầng 1', 'Tầng 2', 'Tầng 3', 'Tầng 4', 'Tầng 5', 'Sân thượng'],
-  },
-  {
-    id: 'hall',
-    name: 'Nhà Hội trường',
-    rect: [0, -8, 30, 20],
-    floors: ['Tầng G', 'Tầng 1', 'Tầng 2'],
-  },
+/** Tên tầng theo số tầng (0 = tầng G). */
+export const SCHOOL_FLOOR_NAMES = ['Tầng G', 'Tầng 1', 'Tầng 2', 'Tầng 3', 'Tầng 4', 'Tầng 5', 'Sân thượng'];
+
+/** Sơ đồ tầng (ảnh thật của tour: media/map_<image>_vi_<mức>.webp, mức 0 nét nhất). */
+export const SCHOOL_MAPS = [
+  { id: 'k1-g', building: 'Khu 1', floor: 0, name: 'Tầng G', image: 'AE2AD02B_BC70_F26F_41C9_4C6405139DF9', w: 1024, h: 585 },
+  { id: 'k1-12', building: 'Khu 1', floor: 1, name: 'Tầng 1–2', image: '4EE2E35C_4011_0FA6_41C2_72E26F200CCF', w: 1856, h: 1170 },
+  { id: 'k2-g', building: 'Khu 2', floor: 0, name: 'Tầng G', image: '935B72C7_9CCD_7BA8_4183_90C04F38979D', w: 1024, h: 640 },
+  { id: 'k2-1', building: 'Khu 2', floor: 1, name: 'Tầng 1', image: '30DD0DCD_2C09_5B0C_41C1_B1CF316AFDC3', w: 814, h: 1384 },
+  { id: 'k3-g', building: 'Khu 3', floor: 0, name: 'Tầng G', image: '98363D75_BC71_12FB_41DB_931FBC026D6F', w: 1024, h: 448 },
+  { id: 'k3-1', building: 'Khu 3', floor: 1, name: 'Tầng 1', image: 'CEB084D2_C16C_2839_41E2_E1170CA4041F', w: 1536, h: 672 },
+  { id: 'k3-2', building: 'Khu 3', floor: 2, name: 'Tầng 2', image: 'D808939D_C1A4_E82B_41D2_A95AB12655AD', w: 1024, h: 448 },
+  { id: 'k3-3', building: 'Khu 3', floor: 3, name: 'Tầng 3', image: 'DA6C45A8_C1EF_E869_41CB_21FD30512941', w: 1024, h: 490 },
+  { id: 'k3-4', building: 'Khu 3', floor: 4, name: 'Tầng 4', image: 'DFEDAB9A_C1ED_F829_41D5_5E8A655F4CE6', w: 1024, h: 490 },
+  { id: 'k3-5', building: 'Khu 3', floor: 5, name: 'Tầng 5', image: 'E2DD745B_C1A4_282F_41D1_8AF3322E33C0', w: 1024, h: 448 },
+  { id: 'k4-g', building: 'Khu 4', floor: 0, name: 'Tầng G', image: 'ABD2839B_BCB1_762F_41E2_03419713D341', w: 1024, h: 367 },
+  { id: 'k4-bep', building: 'Khu 4', floor: 0, name: 'Bếp & Khu ăn', image: '340AC5A5_6934_29F8_41C0_383B0B5BF3FC', w: 1024, h: 962 },
+  { id: 'k4-pool', building: 'Khu 4', floor: 0, name: 'Hồ bơi', image: '5E2F431C_4013_0FA5_41C4_6D13EA3A1305', w: 1498, h: 1010 },
+  { id: 'k4-1', building: 'Khu 4', floor: 1, name: 'Tầng 1', image: '5B71FD2D_4013_1BE6_41C5_175B4E5DD547', w: 2474, h: 976 },
 ];
 
-/** Chỗ Kỳ lân đứng khi vừa tới trường (ngoài cổng, nhìn vào trong) & toàn khu trường (để giới hạn đi lại). */
-export const SCHOOL_SPAWN = { x: -57, z: 52 };
-export const SCHOOL_BOUNDS = [-66, -50, 66, 54];
-/** Cổng trường (khung cổng + biển tên) đặt trên đường vào sân. */
-export const SCHOOL_GATE = { x: -57, z: 46, width: 9 };
-
-// ── Phòng theo từng khu ───────────────────────────────────────────────────
-
-const FRONT = [
-  { id: 'gate', name: 'Cổng trường', icon: '🚪', rect: [-62, 44, -52, 50], kind: 'gate', walls: false },
-  { id: 'sanh', name: 'Khu vực sảnh vào', icon: '🌳', rect: [-62, 23, -56, 44], kind: 'plaza', walls: false },
-  { id: 'checkin', name: 'Cổng check-in', icon: '🪪', rect: [-56, 38, -49, 44], kind: 'checkin', walls: false },
-  { id: 'montessori', name: 'Phòng Montessori', icon: '🧩', rect: [-56, 24, -49, 29.5], kind: 'montessori', doors: ['S0.85'] },
-  { id: 'luuniem', name: 'Phòng lưu niệm & thay đồ', icon: '🎁', rect: [-49, 24, -46, 30], kind: 'shop', doors: ['S'] },
-  { id: 'tuyensinh', name: 'Phòng Tuyển sinh', icon: '📝', rect: [-46, 24, -35, 30.5], kind: 'reception', doors: ['S0.25', 'S0.8'] },
-  { id: 'vanphong', name: 'Văn phòng', icon: '🗂️', rect: [-35, 24, -28, 29.5], kind: 'office', doors: ['S'] },
-  { id: 'yte', name: 'Phòng Y tế', icon: '🩺', rect: [-56, 30, -51, 35.5], kind: 'medical', doors: ['E'] },
-  { id: 'snack', name: 'Sảnh trung tâm', icon: '☕', rect: [-51, 30.5, -32, 34], kind: 'lounge', walls: false, visit: false },
-  { id: 'santh', name: 'Sân chơi Tiểu học / Thể dục', icon: '⚽', rect: [-49, 34, -32, 44], kind: 'playground', walls: false },
-  { id: 'sanmn', name: 'Sân chơi Mầm non', icon: '🛝', rect: [-32, 29.5, -22, 44], kind: 'kidsPlayground', walls: false },
-].map((r) => ({ ...r, area: 'front' }));
-
-const SPORTS = [
-  { id: 'sandanang', name: 'Sân Đa năng', icon: '🏀', rect: [-62, -44, -31, -16], kind: 'court', walls: false },
-  { id: 'sankhau', name: 'Sân khấu', icon: '🎭', rect: [-31, -40, -27, -20], kind: 'stage', walls: false },
-  { id: 'danang1', name: 'Phòng Đa năng 1', icon: '🤸', rect: [-26, -46, -17, -38], kind: 'multi', doors: ['S'] },
-  { id: 'danang2', name: 'Phòng Đa năng 2', icon: '🧘', rect: [-17, -46, -8, -38], kind: 'multi', doors: ['S'] },
-  { id: 'amnhac', name: 'Phòng Âm nhạc', icon: '🎹', rect: [-26, -36, -15, -29], kind: 'music', doors: ['W'] },
-  { id: 'mythuat', name: 'Lớp Mỹ thuật', icon: '🎨', rect: [-13, -36, -6, -22], kind: 'art', doors: ['W0.3'] },
-  { id: 'khocanteen', name: 'Kho bàn ghế', icon: '📦', rect: [-26, -28, -15, -21], kind: 'storage', doors: ['W'], visit: false },
-].map((r) => ({ ...r, area: 'sports' }));
-
-const PRIMARY_X = [7, 20.75, 34.5, 48.25, 62];
-const PRIMARY = [
-  { id: 'vpth1', name: 'Văn phòng Tiểu học', icon: '🗂️', rect: [0, -46, 7, -36], kind: 'office', doors: ['S'] },
-  { id: 'vpth2', name: 'Phòng Tổ trưởng', icon: '📚', rect: [0, -32, 7, -22], kind: 'office', doors: ['N'] },
-  { id: 'hlth', name: 'Hành lang Tiểu học', icon: '🚶', rect: [0, -36, 62, -32], kind: 'corridor', walls: false, visit: false },
-  ...['01', '02', '03', '04'].map((n, i) => ({
-    id: `lopth${n}`,
-    name: `Lớp Tiểu học ${n}`,
-    icon: '✏️',
-    rect: [PRIMARY_X[i], -46, PRIMARY_X[i + 1], -36],
-    kind: 'classroom',
-    doors: ['S0.2', 'S0.8'],
-  })),
-  ...[
-    ['tinhoc4', 'Phòng Tin học 4', '💻', 'computers'],
-    ['lopth05', 'Lớp Tiểu học 05', '✏️', 'classroom'],
-    ['lopth06', 'Lớp Tiểu học 06', '✏️', 'classroom'],
-    ['lopth07', 'Lớp Tiểu học 07', '✏️', 'classroom'],
-  ].map(([id, name, icon, kind], i) => ({
-    id,
-    name,
-    icon,
-    rect: [PRIMARY_X[i], -32, PRIMARY_X[i + 1], -22],
-    kind,
-    doors: ['N0.2', 'N0.8'],
-  })),
-].map((r) => ({ ...r, area: 'primary' }));
-
-// Nhà học chính (Khu 3): hàng phòng phía Bắc z −6…4, hành lang 4…8, hàng phía Nam 8…18.
-const K3_NORTH = [-6, 4];
-const K3_SOUTH = [8, 18];
-/** Một tầng của Khu 3: lõi thang máy + nhà vệ sinh + cầu thang cố định, phần còn lại theo danh sách. */
-function k3Floor(floor, north, south) {
-  const tag = floor === 0 ? 'g' : String(floor);
-  const fixed = [
-    { id: `k3-${tag}-hl`, name: `Hành lang ${floor === 0 ? 'Tầng G' : `Tầng ${floor}`}`, icon: '🚶', rect: [-62, 4, -6, 8], kind: 'corridor', walls: false, visit: false },
-    { id: `k3-${tag}-core`, name: 'Thang máy & cầu thang', icon: '🛗', rect: [-18, -6, -12, 4], kind: 'stairs', doors: ['S'], visit: false },
-    { id: `k3-${tag}-wc`, name: 'Nhà vệ sinh', icon: '🚻', rect: [-12, -6, -6, 4], kind: 'wc', doors: ['S'], visit: false },
-    { id: `k3-${tag}-stairs`, name: 'Cầu thang', icon: '🪜', rect: [-62, 8, -56, 18], kind: 'stairs', doors: ['N'], visit: false },
-  ];
-  const rows = [
-    ...north.map(([x0, x1, id, name, icon, kind, extra = {}]) => ({ id: `k3-${tag}-${id}`, name, icon, rect: [x0, K3_NORTH[0], x1, K3_NORTH[1]], kind, doors: ['S'], ...extra })),
-    ...south.map(([x0, x1, id, name, icon, kind, extra = {}]) => ({ id: `k3-${tag}-${id}`, name, icon, rect: [x0, K3_SOUTH[0], x1, K3_SOUTH[1]], kind, doors: ['N'], ...extra })),
-  ];
-  return [...fixed, ...rows].map((r) => ({ ...r, area: 'k3', building: 'k3', floor }));
-}
-
-/** Tầng học điển hình (tầng 2–3): 4 lớp phía Bắc, 4 lớp + phòng giáo viên phía Nam. */
-function k3ClassFloor(floor) {
-  return k3Floor(
-    floor,
-    [
-      [-62, -51, 'l1', `Lớp ${floor}.1`, '✏️', 'classroom'],
-      [-51, -40, 'l2', `Lớp ${floor}.2`, '✏️', 'classroom'],
-      [-40, -29, 'l3', `Lớp ${floor}.3`, '✏️', 'classroom'],
-      [-29, -18, 'l4', `Lớp ${floor}.4`, '✏️', 'classroom'],
-    ],
-    [
-      [-56, -47, 'l5', `Lớp ${floor}.5`, '✏️', 'classroom'],
-      [-47, -38, 'l6', `Lớp ${floor}.6`, '✏️', 'classroom'],
-      [-38, -29, 'l7', `Lớp ${floor}.7`, '✏️', 'classroom'],
-      [-29, -20, 'l8', `Lớp ${floor}.8`, '✏️', 'classroom'],
-      [-20, -6, 'gv', `Phòng Giáo viên Tầng ${floor}`, '👩‍🏫', 'teachers'],
-    ],
-  );
-}
-
-const K3 = [
-  ...k3Floor(
-    0,
-    [
-      [-62, -56, 'kho', 'Kho', '📦', 'storage', { visit: false }],
-      [-56, -46, 'hoa', 'Phòng TN Hoá học', '⚗️', 'lab'],
-      [-46, -43, 'kho2', 'Kho hoá chất', '📦', 'storage', { visit: false }],
-      [-43, -34, 'ly', 'Phòng TN Vật lý', '🔭', 'lab'],
-      [-34, -26, 'stem', 'Phòng STEM', '🔬', 'stem'],
-      [-26, -18, 'robot', 'Phòng Robot', '🤖', 'robot'],
-    ],
-    [
-      [-56, -40, 'sanh', 'Sảnh Tầng G', '🛋️', 'lounge', { walls: false, visit: false }],
-      [-40, -23, 'tin1', 'Phòng Tin học 1', '💻', 'computers'],
-      [-23, -6, 'tin2', 'Phòng Tin học 2', '💻', 'computers'],
-    ],
-  ),
-  ...k3Floor(
-    1,
-    [
-      [-62, -55, 'ht', 'Phòng Hiệu trưởng Tập đoàn', '🏛️', 'office'],
-      [-55, -46, 'l1', 'Lớp 1.1', '✏️', 'classroom'],
-      [-46, -37, 'l2', 'Lớp 1.2', '✏️', 'classroom'],
-      [-37, -28, 'l3', 'Lớp 1.3', '✏️', 'classroom'],
-      [-28, -18, 'tuongtac', 'Phòng Tương tác', '🖐️', 'interactive'],
-    ],
-    [
-      [-56, -47, 'l4', 'Lớp 1.4', '✏️', 'classroom'],
-      [-47, -38, 'l5', 'Lớp 1.5', '✏️', 'classroom'],
-      [-38, -29, 'l6', 'Lớp 1.6', '✏️', 'classroom'],
-      [-29, -20, 'l7', 'Lớp 1.7', '✏️', 'classroom'],
-      [-20, -6, 'gv', 'Phòng Giáo viên Tầng 1', '👩‍🏫', 'teachers'],
-    ],
-  ),
-  ...k3ClassFloor(2),
-  ...k3ClassFloor(3),
-  ...k3Floor(
-    4,
-    [
-      [-62, -51, 'l1', 'Lớp 4.1', '✏️', 'classroom'],
-      [-51, -40, 'l2', 'Lớp 4.2', '✏️', 'classroom'],
-      [-40, -29, 'l3', 'Lớp 4.3', '✏️', 'classroom'],
-      [-29, -18, 'vpt', 'Văn phòng Trưởng Tầng 4', '🗂️', 'office'],
-    ],
-    [
-      [-56, -47, 'l4', 'Lớp 4.4', '✏️', 'classroom'],
-      [-47, -38, 'l5', 'Lớp 4.5', '✏️', 'classroom'],
-      [-38, -29, 'l6', 'Lớp 4.6', '✏️', 'classroom'],
-      [-29, -20, 'l7', 'Lớp 4.7', '✏️', 'classroom'],
-      [-20, -6, 'gv', 'Phòng Giáo viên Tầng 4', '👩‍🏫', 'teachers'],
-    ],
-  ),
-  ...k3Floor(
-    5,
-    [
-      [-62, -56, 'it', 'Phòng IT', '🖥️', 'computers'],
-      [-56, -48, 'l1', 'Lớp 5.1', '✏️', 'classroom'],
-      [-48, -40, 'l2', 'Lớp 5.2', '✏️', 'classroom'],
-      [-40, -32, 'l3', 'Lớp 5.3', '✏️', 'classroom'],
-      [-32, -25, 'l4', 'Lớp 5.4', '✏️', 'classroom'],
-      [-25, -18, 'l5', 'Lớp 5.5', '✏️', 'classroom'],
-    ],
-    [
-      [-56, -50, 'kho', 'Kho', '📦', 'storage', { visit: false }],
-      [-50, -40, 'gv1', 'Phòng Giáo viên 1 Tầng 5', '👩‍🏫', 'teachers'],
-      [-40, -34, 'thietbi', 'Phòng Thiết bị', '🧰', 'storage'],
-      [-34, -26, 'gv2', 'Phòng Giáo viên 2 Tầng 5', '👩‍🏫', 'teachers'],
-      [-26, -19, 'bgh', 'Phòng Ban Giám hiệu', '🏅', 'meeting'],
-      [-19, -12.5, 'hieupho', 'Phòng Hiệu phó cấp 3', '🗂️', 'office'],
-      [-12.5, -6, 'ht', 'Phòng Hiệu trưởng', '🎓', 'office'],
-    ],
-  ),
-  // Sân thượng: 2 sân Pickleball ngoài trời (không tường), lõi thang máy vẫn giữ.
-  ...[
-    { id: 'k3-6-hl', name: 'Sân thượng', icon: '☀️', rect: [-62, 4, -6, 8], kind: 'corridor', walls: false, visit: false },
-    { id: 'k3-6-core', name: 'Thang máy & cầu thang', icon: '🛗', rect: [-18, -6, -12, 4], kind: 'stairs', doors: ['S'], visit: false },
-    { id: 'k3-6-stairs', name: 'Cầu thang', icon: '🪜', rect: [-62, 8, -56, 18], kind: 'stairs', doors: ['N'], visit: false },
-    { id: 'k3-6-pb1', name: 'Sân Pickleball 1', icon: '🏓', rect: [-56, 8, -31, 18], kind: 'pickleball', walls: false },
-    { id: 'k3-6-pb2', name: 'Sân Pickleball 2', icon: '🏓', rect: [-31, 8, -6, 18], kind: 'pickleball', walls: false },
-  ].map((r) => ({ ...r, area: 'k3', building: 'k3', floor: 6 })),
+/** Các điểm chụp 360° (đi qua mũi tên để sang điểm khác; cầu thang nối các tầng). */
+export const SCHOOL_SPOTS = [
+  { id: 'cong-truong', name: 'Cổng trường', area: 'k1', map: 'k1-g', floor: 0, x: 31, y: 497, north: 79.2,
+    pano: '8F876E08_9B67_23F8_41BA_5ABE348C3955', view: [15.6, 3.9], links: [['loi-vao', 33.6, -10.4, 9.2, -60.9]] },
+  { id: 'loi-vao', name: 'Lối vào', area: 'k1', map: 'k1-g', floor: 0, x: 149, y: 486, north: 89.4,
+    pano: '8EA54BAA_9CC5_09FB_41BA_4AC0575A62A7', view: [-31.5, -9.7], links: [['cong-truong', 178.4, -16.6, 5.7, 34.9], ['k1-hanh-lang', 84.6, -9, 10.8, -115.8], ['k1-hanh-lang-t1', -96.4, -11.4, 8.4, 173.9], ['check-in', -39.3, -8.8, 10.9, -60.8], ['k4-hanh-lang-1', 0.7, -4.4, 22.1, -4.5]] },
+  { id: 'check-in', name: 'Cổng check-in', area: 'k1', map: 'k1-g', floor: 0, x: 338, y: 345, north: 91.9,
+    pano: '906ED189_9DFC_18FB_4160_E897D07F39A0', view: [-1.5, 3.3], links: [['san-choi', -9.2, -7.4, 13, 173.5], ['y-te', -76.1, -7.3, 13.3, 141.3], ['loi-vao', 119.2, -14.8, 6.4, 140.7], ['k4-hanh-lang-1', 22, -7, 13.9, 4.8], ['k1-hanh-lang-t1', 173.4, -18.7, 5, -169.8], ['tuyen-sinh', -65.8, -16.4, 5.8, -21.2], ['montessori', -70.6, -11.5, 8.3, -40.8]] },
+  { id: 'y-te', name: 'Phòng Y tế', area: 'k1', map: 'k1-g', floor: 0, x: 236, y: 208, north: 290.6,
+    pano: '8D8D83CD_9DFC_187A_41C1_BA68358E6490', view: [141.3, -17.9], links: [['check-in', -178.2, -18.9, 5, -61.5], ['montessori', 173.5, -19.1, 4.9, 128.8]] },
+  { id: 'montessori', name: 'Phòng Montessori', area: 'k1', map: 'k1-g', floor: 0, x: 257, y: 100, north: 11.6,
+    pano: '8EDB168E_9DFC_18F9_41E0_F0FABECF700E', view: [128.8, -28.5], links: [['check-in', 139.2, -17.6, 5.3, -71.4]] },
+  { id: 'luu-niem', name: 'Phòng lưu niệm & thay đồ', area: 'k1', map: 'k1-g', floor: 0, x: 363, y: 61, north: -88,
+    pano: '8D8C2F4C_9DFC_6879_41B1_3A2A1ED49FC7', view: [-6.4, -9], links: [['tuyen-sinh', -144.1, -10.1, 9.6, -21.3]] },
+  { id: 'tuyen-sinh', name: 'Phòng Tuyển sinh', area: 'k1', map: 'k1-g', floor: 0, x: 472, y: 146, north: 17.7,
+    pano: '8D8D69D7_9DFC_6817_41E2_B9AAB3A61D6A', view: [-21.2, -9], links: [['san-choi', -140.9, -7.2, 13.4, 173.5], ['luu-niem', -88.7, -6.3, 15.3, -6.4]] },
+  { id: 'san-choi', name: 'Sân chơi Tiểu học & Thể dục', area: 'k1', map: 'k1-g', floor: 0, x: 570, y: 376, north: -144.7,
+    pano: '88DBC801_9B61_6FE8_41CA_2AF29BD0EC06', view: [173.4, -9.5], links: [['check-in', 84.1, -10.6, 9.1, 170.8], ['k4-hanh-lang-1', -2.5, -12.6, 7.6, 4.8], ['tuyen-sinh', 175, -17.8, 5.3, -21.3], ['k2-hanh-lang-1', -108, -17.4, 5.4, -0.1], ['mn-hanh-lang', -102.7, 12.1, 100, 85.8]] },
+  { id: 'k1-hanh-lang', name: 'Hành lang Khu 1', area: 'k1', map: 'k4-g', floor: 0, x: 49, y: 146, north: 165.2,
+    pano: '4BBF8E8D_5308_9560_419A_10B36FE067DE', view: [-141.9, 2.4], links: [['loi-vao', 176.7, -10.9, 8.8, 1.7]] },
+  { id: 'k1-hanh-lang-t1', name: 'Hành lang', area: 'lib', map: 'k1-12', floor: 1, x: 798, y: 834, north: 166.5,
+    pano: '8ED74673_9E04_382F_4191_8EA70737019E', view: [-169.8, -21.8], links: [['thu-vien-4', 171.1, -34.8, 2.4, -9.4], ['tham-van-3', -87.7, -37.4, 2.2, -13.3], ['loi-vao', -6.1, -56.5, 1.1, -54.8]] },
+  { id: 'thu-vien-1', name: 'Thư viện 1', area: 'lib', map: 'k1-12', floor: 1, x: 485, y: 1015, north: 107.9,
+    pano: '8E774ED0_9E04_2869_41D6_7DE118D7C641', view: [-162.9, -7.4], links: [['thu-vien-3', -162.9, -19.6, 4.8, -60.2], ['thu-vien-4', -84.2, -22.4, 4.1, -9.4]] },
+  { id: 'thu-vien-2', name: 'Thư viện 2', area: 'lib', map: 'k1-12', floor: 1, x: 200, y: 504, north: 64.3,
+    pano: '8E77685C_9E04_E81A_41D8_FCF8E8A63CDA', view: [-8.1, -13.3], links: [['thu-vien-4', -2.4, -21, 4.4, -9.4], ['k1-hanh-lang-t1', 24.7, -1.7, 56.1, -169.8]] },
+  { id: 'thu-vien-3', name: 'Thư viện 3', area: 'lib', map: 'k1-12', floor: 1, x: 359, y: 196, north: 180.7,
+    pano: '8E771237_9E04_F817_41C1_2EAB71C97957', view: [-60.2, -14.4], links: [['thu-vien-4', -67.4, -33.3, 2.6, -9.4], ['thu-vien-2', 79.2, -37, 2.2, -8.1]] },
+  { id: 'thu-vien-4', name: 'Thư viện 4', area: 'lib', map: 'k1-12', floor: 1, x: 476, y: 755, north: 276.4,
+    pano: '8E772BEA_9E04_E83E_41D1_5B942A903250', view: [-9.4, -20.5], links: [['thu-vien-1', -84.1, -19.3, 4.8, -162.9], ['thu-vien-2', 67.5, -25.3, 3.6, -8.1], ['thu-vien-3', 74.9, -14.4, 6.6, -60.2], ['k1-hanh-lang-t1', 152.2, -9.9, 9.7, -2.8]] },
+  { id: 'tham-van-1', name: 'Trung tâm Tham vấn 1', area: 'lib', map: 'k1-12', floor: 2, x: 1142, y: 1041, north: -89.4,
+    pano: '93DACB46_9CC5_0AA8_417F_B6E5A9B0583A', view: [13.2, -26.8], links: [['tham-van-3', 133.3, -4.3, 22.7, -13.3]] },
+  { id: 'tham-van-2', name: 'Trung tâm Tham vấn 2', area: 'lib', map: 'k1-12', floor: 2, x: 1450, y: 753, north: null,
+    pano: '8E7B2415_9E04_1FEB_41D1_A8C6C5E7009E', view: [-4.1, -23.1], links: [['tham-van-3', 138.9, -32.9, 2.6, -13.3]] },
+  { id: 'tham-van-3', name: 'Trung tâm Tham vấn 3', area: 'lib', map: 'k1-12', floor: 2, x: 1445, y: 774, north: -53.3,
+    pano: '8E7CDC49_9E05_E87B_41E0_E1DA835FD2BF', view: [-13.3, -11.4], links: [['k1-hanh-lang-t1', 154.5, -7, 13.8, -169.8], ['tham-van-1', -90.7, -9.3, 10.3, 13.2], ['tham-van-2', 67.4, -17.6, 5.3, -4.1], ['tham-van-4', 76.4, -4, 24.1, -2.3]] },
+  { id: 'tham-van-4', name: 'Trung tâm Tham vấn 4', area: 'lib', map: 'k1-12', floor: 2, x: 1429, y: 159, north: -84,
+    pano: '8E7CE5FC_9E05_F819_41C5_09FC1210AFB0', view: [-2.3, -28.6], links: [['tham-van-3', -85.3, -6.7, 14.4, -13.3]] },
+  { id: 'k2-hanh-lang-1', name: 'Hành lang 1', area: 'k2', map: 'k2-g', floor: 0, x: 174, y: 335, north: 77.1,
+    pano: '8F433903_9E04_29EE_41C0_BDF53FE3EC3A', view: [0, 0], links: [['san-choi', 179.9, -8.4, 11.5, 173.5], ['k2-hanh-lang-2', -0.5, -4.3, 22.5, -177.1], ['k2-tin-hoc', 3.7, -9.8, 9.8, 160.9], ['tieu-hoc', -6.2, -8.6, 11.3, 79.7]] },
+  { id: 'k2-tin-hoc', name: 'Phòng Tin học', area: 'k2', map: 'k2-g', floor: 0, x: 341, y: 412, north: -227,
+    pano: '8F4BE257_9E04_1817_41C2_56CE0C18E25E', view: [160.9, -6.6], links: [['k2-hanh-lang-1', -174.6, -4.4, 21.9, -176.3]] },
+  { id: 'tieu-hoc', name: 'Lớp học Tiểu học', area: 'k2', map: 'k2-g', floor: 0, x: 360, y: 217, north: -22.1,
+    pano: '4035C91F_68DA_B965_41CF_EA5070EB6112', view: [0, 0], links: [['k2-hanh-lang-1', -100.3, -5, 19.2, 173.8]] },
+  { id: 'k2-hanh-lang-2', name: 'Hành lang 2', area: 'k2', map: 'k2-g', floor: 0, x: 892, y: 331, north: -70,
+    pano: '8D0E5F9F_9E04_2817_4194_0E80CB353E2E', view: [-177.1, -6.4], links: [['k2-hanh-lang-1', -0.9, -5.2, 18.7, -177.8], ['sanh-k3', -172.4, -11.6, 8.3, -142.2]] },
+  { id: 'mn-hanh-lang', name: 'Hành lang Mầm non', area: 'kinder', map: 'k2-1', floor: 1, x: 422, y: 1296, north: -25.4,
+    pano: '8C319D27_9E04_2837_41C1_30FD92021F6E', view: [3.6, -3.8], links: [['san-choi', -94.2, -42.1, 1.9, 173.5], ['mn-1', 17.3, -36, 2.3, -127.5]] },
+  { id: 'mn-1', name: 'Lớp Mầm non 1', area: 'kinder', map: 'k2-1', floor: 1, x: 556, y: 1119, north: -160.6,
+    pano: '8F32D740_9E04_3869_41E3_015217F1DC7D', view: [-127.5, 0.6], links: [['mn-hanh-lang', 65.7, -4.5, 21.7, 3.6], ['mn-2', -129, -24.4, 3.7, -10.3]] },
+  { id: 'mn-2', name: 'Lớp Mầm non 2', area: 'kinder', map: 'k2-1', floor: 1, x: 668, y: 913, north: -106,
+    pano: '8F3390A0_9E04_1829_41C4_356553400A29', view: [-10.3, -17.9], links: [['mn-1', -124.2, -42.8, 1.8, -127.5], ['mn-3', 126.9, -44.1, 1.8, 37.5]] },
+  { id: 'mn-3', name: 'Lớp Mầm non 3', area: 'kinder', map: 'k2-1', floor: 1, x: 605, y: 797, north: -87.8,
+    pano: '8F33AA95_9E1B_E8EA_41D2_31DC539AF6BE', view: [37.5, -5.7], links: [['mn-2', -146.3, -24.9, 3.6, -10.3], ['mn-hanh-lang', 30.1, -4.3, 22.7, 3.6]] },
+  { id: 'sanh-k3', name: 'Sảnh Khu 3', area: 'k3-g', map: 'k3-g', floor: 0, x: 88, y: 216, north: 220.5,
+    pano: '88F2B4A5_9B61_6028_41D0_2AF395C88B39', view: [-46.5, -7.2], links: [['k3-g-hanh-lang-1', -124.7, -7.8, 12.4, 26.1], ['k2-hanh-lang-2', 37.8, -26.3, 3.4, 7.6], ['k3-1-hanh-lang-1', -49.5, -15.1, 6.3, -90.6], ['tn-hoa', -143.9, -10, 9.6, 165.8]] },
+  { id: 'k3-g-hanh-lang-1', name: 'Hành lang 1', area: 'k3-g', map: 'k3-g', floor: 0, x: 230, y: 306, north: 45.8,
+    pano: '8C333085_9E0C_18EB_41E3_B9893A09DD42', view: [-38.6, -7.4], links: [['ho-boi', 32.1, -9.4, 10.2, -22.8], ['k3-g-hanh-lang-2', -37.7, -33.9, 2.5, 11.4], ['tn-ly', -37.8, -12.1, 8, 0], ['tn-hoa', -102.3, -18.2, 5.2, 165.8], ['k4-hanh-lang-3', 92.5, -17.3, 5.5, 173.5], ['bep-an', 111.3, -11.1, 8.7, 54], ['sanh-k3', -153.9, -9.8, 9.8, 55.3]] },
+  { id: 'k3-g-hanh-lang-2', name: 'Hành lang 2', area: 'k3-g', map: 'k3-g', floor: 0, x: 832, y: 200, north: -46.7,
+    pano: '8EC419E8_9E0C_283A_41DF_AF5A6F7E6BA8', view: [11.4, -2.1], links: [['k3-tin-hoc', -6.3, -16.2, 5.9, -3], ['k3-1-hanh-lang-2', 22.1, -10, 9.7, 3.1], ['k3-g-hanh-lang-1', 21, -8.9, 10.8, -38.7], ['k3-g-hanh-lang-1', 1.2, -29.4, 3, -38.7], ['stem', 1.7, -7.1, 13.6, 32.2], ['k3-g-wc-nam', 78.5, -15.9, 6, -90.2], ['k3-g-wc-nu', 106.5, -25.5, 3.6, 24.3], ['robot', 2.9, -10.3, 9.3, 32.2]] },
+  { id: 'tn-hoa', name: 'Phòng Thí nghiệm Hoá học', area: 'k3-g', map: 'k3-g', floor: 0, x: 183, y: 108, north: 74.9,
+    pano: '8EC5DF05_9E0C_69EB_418D_A8620FECA868', view: [165.8, -0.9], links: [['k3-g-hanh-lang-1', 106, -4.3, 22.4, -38.7]] },
+  { id: 'tn-ly', name: 'Phòng Thí nghiệm Vật lý', area: 'k3-g', map: 'k3-g', floor: 0, x: 401, y: 116, north: 293.9,
+    pano: '8EC4777C_9E0C_7819_41CD_CBEE09ABE025', view: [0, 0.1], links: [['k3-g-hanh-lang-1', -83.1, -3.2, 30.5, -38.7]] },
+  { id: 'stem', name: 'Phòng STEM', area: 'k3-g', map: 'k3-g', floor: 0, x: 526, y: 112, north: 128.8,
+    pano: '8EC5D5D7_9E0C_1817_41DB_9BA04E4B9CDA', view: [32.2, -8.2], links: [['k3-g-hanh-lang-2', 9.7, -3.4, 28.4, 11.4]] },
+  { id: 'robot', name: 'Phòng Robot', area: 'k3-g', map: 'k3-g', floor: 0, x: 635, y: 113, north: 141,
+    pano: '8559A79C_9763_9D94_41C4_AF4EE0DA9E2C', view: [0, 0], links: [['k3-g-hanh-lang-2', 9.7, -3.4, 28.4, 11.4]] },
+  { id: 'k3-tin-hoc', name: 'Phòng Tin học', area: 'k3-g', map: 'k3-g', floor: 0, x: 826, y: 306, north: 97.6,
+    pano: '8EC5A317_9E0C_3816_41C1_FE4B8E927EE7', view: [-2.9, -12.7], links: [['k3-g-hanh-lang-2', -94.4, -3.8, 25.8, 11.4]] },
+  { id: 'k3-g-wc-nam', name: 'Phòng vệ sinh nam', area: null, map: 'k3-g', floor: 0, x: 844, y: 181, north: null, visit: false,
+    pano: '7833C088_6CF8_1BC4_41C5_498764BB3083', view: [85, -18.8], links: [['k3-g-hanh-lang-2', 89.8, -35.4, 2.4, 11.4]] },
+  { id: 'k3-g-wc-nu', name: 'Phòng vệ sinh nữ', area: null, map: 'k3-g', floor: 0, x: 851, y: 189, north: null, visit: false,
+    pano: '7802408E_6CF8_1BDC_41D4_DEF5EAE3E55D', view: [0, 0], links: [['k3-g-hanh-lang-2', -155.7, -40.1, 2, 11.4]] },
+  { id: 'k3-1-hanh-lang-1', name: 'Hành lang 1', area: 'k3-low', map: 'k3-1', floor: 1, x: 119, y: 333, north: 86.9,
+    pano: 'E9DCAAC7_F858_2D90_41E7_779FD1BC7F0A', view: [1.3, -31.7], links: [['sanh-k3', 89.4, -37.7, 2.2, -127.4], ['k3-1-hanh-lang-2', 0.8, -14.2, 6.7, 3.1], ['k3-1-phong-hoc-1', -14.4, -25.2, 3.6, 5.7], ['k3-2-hanh-lang-1', 125.6, -14.4, 6.6, 7.3]] },
+  { id: 'k3-1-hanh-lang-2', name: 'Hành lang 2', area: 'k3-low', map: 'k3-1', floor: 1, x: 1201, y: 315, north: 266.2,
+    pano: 'E7E3B599_F91D_98FC_41EE_79C6621B7AB9', view: [3.1, -28.3], links: [['k3-1-phong-hoc-3', -26.6, -41.7, 1.9, 3.7], ['k3-1-phong-hoc-2', 17.5, -12.5, 7.6, 139.9], ['k3-g-hanh-lang-2', 93.2, -28.1, 3.2, 11.4], ['k3-1-hanh-lang-1', 2.4, -22, 4.2, 1.3], ['k3-2-hanh-lang-2', 69.1, -11.3, 8.5, -2.5], ['k3-1-giao-vien', -170.3, -15.1, 6.3, -2.1], ['k3-1-wc-nam', 158.8, -18.4, 5.1, 85], ['k3-1-wc-nu', 164.9, -13.4, 7.1, 21.5]] },
+  { id: 'k3-1-phong-hoc-1', name: 'Phòng học 1', area: 'k3-low', map: 'k3-1', floor: 1, x: 268, y: 246, north: 248,
+    pano: '8EE6852E_9E0C_1839_418E_DC13D77A6919', view: [5.7, -27], links: [['k3-1-hanh-lang-1', -81.9, -4.7, 20.8, 1.3]] },
+  { id: 'k3-1-phong-hoc-2', name: 'Phòng học 2', area: 'k3-low', map: 'k3-1', floor: 1, x: 907, y: 158, north: 68.2,
+    pano: '8EE66EB5_9E0F_E82B_41AD_DD226131C5F7', view: [16.6, -8.6], links: [['k3-1-hanh-lang-2', -40.1, -3.7, 26.5, 3.1]] },
+  { id: 'k3-1-phong-hoc-3', name: 'Phòng học 3', area: 'k3-low', map: 'k3-1', floor: 1, x: 1119, y: 447, north: 55.8,
+    pano: '8EE647FF_9E0F_F816_41D1_45E2C106750C', view: [3.7, -0.2], links: [['k3-1-hanh-lang-2', -85.9, -5.2, 18.7, 3.1]] },
+  { id: 'k3-1-giao-vien', name: 'Phòng Giáo viên', area: 'k3-low', map: 'k3-1', floor: 1, x: 1362, y: 510, north: 110.5,
+    pano: '8EE6CC8B_9E0C_28FE_41E2_8808BFDBEF82', view: [-2.1, -15.2], links: [['k3-1-hanh-lang-2', -103.2, -4.7, 20.8, 3.1]] },
+  { id: 'k3-1-wc-nam', name: 'Phòng vệ sinh nam', area: null, map: 'k3-1', floor: 1, x: 1221, y: 306, north: null, visit: false,
+    pano: '8F16E9BC_9E04_2819_41D7_A39641980428', view: [85, -18.8], links: [['k3-1-hanh-lang-2', 88.9, -34.8, 2.5, 3.1]] },
+  { id: 'k3-1-wc-nu', name: 'Phòng vệ sinh nữ', area: null, map: 'k3-1', floor: 1, x: 1222, y: 308, north: null, visit: false,
+    pano: '7EF982D2_6CF8_3F44_41CB_D39E35AFCB39', view: [0, 0], links: [['k3-1-hanh-lang-2', -158.5, -42.7, 1.8, 3.1]] },
+  { id: 'k3-2-hanh-lang-1', name: 'Hành lang 1', area: 'k3-low', map: 'k3-2', floor: 2, x: 91, y: 215, north: 73.5,
+    pano: '8F6416D7_9E0C_3816_41D9_F0A2D875CFAA', view: [7.3, -20.6], links: [['k3-1-hanh-lang-1', 87.7, -30.5, 2.9, 1.3], ['k3-2-hanh-lang-2', -3, -27.5, 3.3, -2.5], ['k3-2-phong-hoc-2', 24, -28.3, 3.1, -93.9], ['k3-3-hanh-lang-2', 117, -10.5, 9.2, -95.8]] },
+  { id: 'k3-2-hanh-lang-2', name: 'Hành lang 2', area: 'k3-low', map: 'k3-2', floor: 2, x: 802, y: 215, north: -89.2,
+    pano: '8EE89111_9E0C_19EA_41CF_271FF763B43B', view: [-2.5, -12], links: [['k3-1-hanh-lang-2', 91, -27.7, 3.2, 3.1], ['k3-2-hanh-lang-1', 1.9, -27.6, 3.2, 7.3], ['k3-2-giao-vien', -175, -10.6, 9.1, 0.5], ['k3-2-phong-hoc-1', -37.6, -35.2, 2.4, -0.6], ['k3-3-hanh-lang-1', 68.4, -7.6, 12.8, -86.2], ['k3-2-wc-nam', 160.5, -18.9, 5, 85], ['k3-2-wc-nu', 166, -13.8, 6.9, 24.5]] },
+  { id: 'k3-2-phong-hoc-1', name: 'Phòng học 1', area: 'k3-low', map: 'k3-2', floor: 2, x: 730, y: 323, north: 65.8,
+    pano: '8EE8F44C_9E0C_7879_41A0_F4D286E03C6D', view: [-0.6, -7.1], links: [['k3-2-hanh-lang-2', -80.5, -3.7, 26.1, -2.5]] },
+  { id: 'k3-2-phong-hoc-2', name: 'Phòng học 2', area: 'k3-low', map: 'k3-2', floor: 2, x: 174, y: 131, north: -28,
+    pano: '8EEB1D8B_9E0C_68FF_41CC_D2CBEFF3CBC3', view: [-93.9, -13.4], links: [['k3-2-hanh-lang-1', -177.6, -5.1, 18.9, 7.3]] },
+  { id: 'k3-2-giao-vien', name: 'Phòng Giáo viên', area: 'k3-low', map: 'k3-2', floor: 2, x: 919, y: 318, north: -142,
+    pano: '8EEB2A99_9E0C_681B_41C6_6269368663B4', view: [0.5, -1.1], links: [['k3-2-hanh-lang-2', 93.4, -3.7, 25.9, -2.5]] },
+  { id: 'k3-2-wc-nam', name: 'Phòng vệ sinh nam', area: null, map: 'k3-2', floor: 2, x: 823, y: 208, north: null, visit: false,
+    pano: '79561D07_6CF8_0ACC_41A6_7A10B431BE9D', view: [85, -18.8], links: [['k3-2-hanh-lang-2', 88.2, -36.2, 2.3, -2.5]] },
+  { id: 'k3-2-wc-nu', name: 'Phòng vệ sinh nữ', area: null, map: 'k3-2', floor: 2, x: 823, y: 210, north: null, visit: false,
+    pano: '79523D0D_6CF8_0ADC_41C4_EF6C7C897D68', view: [0, 0], links: [['k3-2-hanh-lang-2', -155.5, -41.6, 1.9, -2.5]] },
+  { id: 'k3-3-hanh-lang-1', name: 'Hành lang 1', area: 'k3-low', map: 'k3-3', floor: 3, x: 833, y: 232, north: -16.7,
+    pano: '8FD41476_9E04_3829_4199_BB71642F8258', view: [-86.2, -12.1], links: [['k3-2-hanh-lang-1', 1.2, -25.3, 3.6, 7.3], ['k3-3-hanh-lang-2', -85.7, -31.6, 2.8, -95.8], ['k3-4-hanh-lang-1', -22.3, -10.6, 9.1, 102.9], ['k3-3-phong-hoc-1', -128.8, -38.7, 2.1, 49.2], ['k3-3-wc-nam', 69.3, -17.4, 5.4, 85], ['k3-3-wc-nu', 75.4, -12.4, 7.7, 22.6]] },
+  { id: 'k3-3-hanh-lang-2', name: 'Hành lang 2', area: 'k3-low', map: 'k3-3', floor: 3, x: 85, y: 236, north: 183,
+    pano: '8EF13EFB_9E04_281F_41D1_172303E70EE3', view: [-95.8, -1.4], links: [['k3-2-hanh-lang-1', -3.8, -30.6, 2.9, 7.3], ['k3-3-hanh-lang-1', -95.8, -25.6, 3.5, -86.2], ['k3-4-hanh-lang-2', 26.1, -15.5, 6.1, 174.1], ['k3-3-phong-hoc-2', -66.2, -30.4, 2.9, -80]] },
+  { id: 'k3-3-phong-hoc-1', name: 'Phòng học 1', area: 'k3-low', map: 'k3-3', floor: 3, x: 790, y: 336, north: 55.4,
+    pano: '8EFE4945_9E04_686A_41C0_BFA1286853C7', view: [49.2, -8.9], links: [['k3-3-hanh-lang-1', -32.9, -5.2, 18.8, -86.2]] },
+  { id: 'k3-3-phong-hoc-2', name: 'Phòng học 2', area: 'k3-low', map: 'k3-3', floor: 3, x: 182, y: 167, north: 264.2,
+    pano: '8EF112F8_9E04_781A_41E0_0A61C0A08446', view: [-80, -15.6], links: [['k3-3-hanh-lang-2', -174.3, -5.1, 18.9, -95.8]] },
+  { id: 'k3-3-wc-nam', name: 'Phòng vệ sinh nam', area: null, map: 'k3-3', floor: 3, x: 850, y: 219, north: null, visit: false,
+    pano: '79EF2E91_6CF8_07C4_41D2_A30B40969577', view: [85, -18.8], links: [['k3-3-hanh-lang-1', 87.7, -35.8, 2.4, -86.2]] },
+  { id: 'k3-3-wc-nu', name: 'Phòng vệ sinh nữ', area: null, map: 'k3-3', floor: 3, x: 852, y: 221, north: null, visit: false,
+    pano: '79EE0E90_6CF8_07C4_41CD_3E2855622F6C', view: [0, 0], links: [['k3-3-hanh-lang-1', -157.4, -40.6, 2, -86.2]] },
+  { id: 'k3-4-hanh-lang-1', name: 'Hành lang 1', area: 'k3-high', map: 'k3-4', floor: 4, x: 812, y: 236, north: 163,
+    pano: '8F5FA269_9E07_F83B_41D9_E723A5A8F146', view: [103, -34.3], links: [['k3-3-hanh-lang-1', -174.1, -27.5, 3.3, -86.2], ['k3-4-hanh-lang-2', 93.5, -17.5, 5.4, 174.1], ['k3-4-giao-vien', 51.6, -41.8, 1.9, 178.7], ['k3-4-phong-hoc-1', 113.5, -20.4, 4.6, 96.2], ['k3-5-hanh-lang-2', 159.1, -15.5, 6.1, -177.6], ['k3-4-wc-nam', -108.8, -18.1, 5.2, 85], ['k3-4-wc-nu', -102, -13.8, 6.9, 22.1]] },
+  { id: 'k3-4-hanh-lang-2', name: 'Hành lang 2', area: 'k3-high', map: 'k3-4', floor: 4, x: 102, y: 238, north: -74.7,
+    pano: '8F043C1F_9E07_E816_41DE_D51F38B2724C', view: [174.1, 3.1], links: [['k3-4-hanh-lang-1', 177.3, -27.5, 3.3, 102.9], ['k3-3-hanh-lang-2', -88.1, -29.4, 3, -95.8], ['k3-4-phong-hoc-2', -150, -31.4, 2.8, 99.3], ['van-phong-truong', 160.9, -17.6, 5.4, 84.9], ['k3-5-hanh-lang-1', -62.4, -15.7, 6, -105.5]] },
+  { id: 'k3-4-phong-hoc-1', name: 'Phòng học 1', area: 'k3-high', map: 'k3-4', floor: 4, x: 662, y: 167, north: 187.1,
+    pano: '8F07EE69_9E04_283A_41E1_3495D435B127', view: [0, 0], links: [['k3-4-hanh-lang-1', -83.8, -5.2, 18.8, 102.9]] },
+  { id: 'k3-4-phong-hoc-2', name: 'Phòng học 2', area: 'k3-high', map: 'k3-4', floor: 4, x: 199, y: 330, north: -37,
+    pano: '8F0417F1_9E04_382B_41E1_39DAFCC1B579', view: [99.3, -10.3], links: [['k3-4-hanh-lang-2', 5, -4, 24.6, 30]] },
+  { id: 'k3-4-giao-vien', name: 'Phòng Giáo viên', area: 'k3-high', map: 'k3-4', floor: 4, x: 779, y: 325, north: 49.4,
+    pano: '8F07F5B1_9E04_182B_41E0_F67D782BE56F', view: [178.7, 1.3], links: [['k3-4-hanh-lang-1', -29.1, -4.2, 23.2, 102.9]] },
+  { id: 'van-phong-truong', name: 'Văn phòng Trưởng', area: 'k3-high', map: 'k3-4', floor: 4, x: 184, y: 159, north: 216,
+    pano: '8F04518E_9E04_18F9_41D0_177D58541230', view: [0, 0], links: [['k3-4-hanh-lang-2', -95.1, -5.5, 17.7, 174.1]] },
+  { id: 'k3-4-wc-nam', name: 'Phòng vệ sinh nam', area: null, map: 'k3-4', floor: 4, x: 830, y: 223, north: null, visit: false,
+    pano: '789F0A79_6CF8_0F44_41B8_C88A3A0DB094', view: [85, -18.8], links: [['k3-4-hanh-lang-1', 87.9, -33.8, 2.5, 102.9]] },
+  { id: 'k3-4-wc-nu', name: 'Phòng vệ sinh nữ', area: null, map: 'k3-4', floor: 4, x: 831, y: 225, north: null, visit: false,
+    pano: '789E1A78_6CF8_0F44_41AB_EF2E6B7FF05B', view: [0, 0], links: [['k3-4-hanh-lang-1', -157.9, -40.8, 2, 102.9]] },
+  { id: 'k3-5-hanh-lang-1', name: 'Hành lang 1', area: 'k3-high', map: 'k3-5', floor: 5, x: 66, y: 224, north: 97.8,
+    pano: '8CC5EE00_9E04_2BE9_41D1_62C65FF94482', view: [0, 0], links: [['k3-4-hanh-lang-2', 74.5, -32.8, 2.6, 174.1], ['k3-5-hanh-lang-2', -4.7, -30.5, 2.9, -78.2], ['k3-5-phong-hoc-1', -34.2, -27.1, 3.3, 23.8]] },
+  { id: 'k3-5-hanh-lang-2', name: 'Hành lang 2', area: 'k3-high', map: 'k3-5', floor: 5, x: 781, y: 203, north: 2.8,
+    pano: '8F16A76A_9E04_383E_41DA_AA9B24DD01AD', view: [-78.2, 6.3], links: [['k3-4-hanh-lang-1', 2.4, -29.5, 3, 102.9], ['k3-5-hanh-lang-1', -89.8, -20.8, 4.5, 175.3], ['ban-giam-hieu', 98.5, -10.4, 9.2, 2.9], ['k3-5-giao-vien-1', -92.1, -3.5, 27.7, -94.7], ['k3-5-phong-hoc-2', -178.5, -46.9, 1.6, 87.4], ['pickleball', -22.4, -11.4, 8.4, 0.1], ['k3-5-wc-nam', 71, -19.3, 4.8, 85], ['k3-5-wc-nu', 76.7, -13.6, 7, 18.7], ['k3-5-giao-vien-2', -93.9, -6.4, 15, -38.5]] },
+  { id: 'k3-5-phong-hoc-1', name: 'Phòng học 1', area: 'k3-high', map: 'k3-5', floor: 5, x: 153, y: 144, north: 257.7,
+    pano: '8F11A5CF_9E04_1876_41C1_D5687930E218', view: [23.8, -19.6], links: [['k3-5-hanh-lang-1', -59.4, -4.3, 22.5, 145.8]] },
+  { id: 'k3-5-phong-hoc-2', name: 'Phòng học 2', area: 'k3-high', map: 'k3-5', floor: 5, x: 779, y: 225, north: null,
+    pano: '8F11A02A_9E04_3839_41B8_F9EF04715EF2', view: [0, 0], links: [['k3-5-hanh-lang-2', -92.6, -5, 19.2, -78.2]] },
+  { id: 'k3-5-giao-vien-1', name: 'Phòng Giáo viên 1', area: 'k3-high', map: 'k3-5', floor: 5, x: 354, y: 291, north: 96.8,
+    pano: '8F101A78_9E04_6819_41C0_C744C0300F8D', view: [-94.7, -5.8], links: [['k3-5-giao-vien-2', -86.8, -30.5, 2.9, -38.5], ['k3-5-hanh-lang-2', -48.7, -3.2, 30.2, -78.2]] },
+  { id: 'k3-5-giao-vien-2', name: 'Phòng Giáo viên 2', area: 'k3-high', map: 'k3-5', floor: 5, x: 759, y: 203, north: null,
+    pano: '8F11644C_9E04_787A_41B6_A71AA0CED305', view: [-38.5, -0.7], links: [['k3-5-giao-vien-1', 42.7, -16, 5.9, -94.7], ['k3-5-hanh-lang-2', 144.6, -10.6, 9.1, -78.2]] },
+  { id: 'ban-giam-hieu', name: 'Phòng Ban Giám hiệu', area: 'k3-high', map: 'k3-5', floor: 5, x: 959, y: 300, north: -73.9,
+    pano: '8F1071E5_9E04_182B_41DD_9330FDCC19B6', view: [3, -25.6], links: [['k3-5-hanh-lang-2', 98.2, -5.3, 18.1, -78.2]] },
+  { id: 'k3-5-wc-nam', name: 'Phòng vệ sinh nam', area: null, map: 'k3-5', floor: 5, x: 802, y: 197, north: null, visit: false,
+    pano: '79AD8EF1_6CF8_0744_41A2_14E2602F21C9', view: [85, -18.8], links: [['k3-5-hanh-lang-2', 89.8, -35.4, 2.4, -78.2]] },
+  { id: 'k3-5-wc-nu', name: 'Phòng vệ sinh nữ', area: null, map: 'k3-5', floor: 5, x: 803, y: 199, north: null, visit: false,
+    pano: '79AD8EF0_6CF8_0744_41D5_6481728876C3', view: [0, 0], links: [['k3-5-hanh-lang-2', -161.3, -24.3, 3.8, -78.2]] },
+  { id: 'pickleball', name: 'Sân Pickleball', area: 'k3-high', map: 'k3-5', floor: 6, x: 774, y: 182, north: null,
+    pano: '8C27FE48_9E04_2879_41D3_4E7C268A77D1', view: [0.1, 5.8], links: [['k3-5-hanh-lang-2', -149.4, -13.8, 6.9, -78.2]] },
+  { id: 'phong-an', name: 'Phòng ăn', area: 'k4', map: 'k4-g', floor: 0, x: 139, y: 80, north: 64.5,
+    pano: '8E966AD5_9E0C_286B_41D2_7BF5EB539ED9', view: [35.8, -4.3], links: [['san-da-nang', 57.6, -12.1, 8, 43.6], ['k4-hanh-lang-1', -78.8, -17, 5.6, 4.8]] },
+  { id: 'k4-hanh-lang-1', name: 'Hành lang 1', area: 'k4', map: 'k4-g', floor: 0, x: 253, y: 17, north: 93,
+    pano: '8F9CD90F_9E04_29F6_41E0_5AB5D6AE02E1', view: [4.8, -7.9], links: [['san-choi', -76.3, -11.6, 8.3, 173.5], ['san-da-nang', 58.9, -8.6, 11.3, 43.6], ['k4-hanh-lang-2', -0.3, -3.6, 27.2, -87.6], ['loi-vao', 175.5, -11.1, 8.7, -179.3]] },
+  { id: 'san-da-nang', name: 'Sân đa năng', area: 'k4', map: 'k4-g', floor: 0, x: 323, y: 177, north: -105,
+    pano: '8E97110C_9E0C_79F9_41A7_23BA65C385AE', view: [43.6, 0.5], links: [['k4-hanh-lang-1', 82.7, -8.9, 10.8, 4.8], ['phong-an', 31.6, -8.4, 11.4, 35.8]] },
+  { id: 'da-nang-1', name: 'Phòng đa năng 1', area: 'k4', map: 'k4-g', floor: 0, x: 689, y: 78, north: 87.6,
+    pano: '8E96DDB6_9E0C_2829_41E0_42177C4BA264', view: [-6.7, -16.6], links: [['k4-hanh-lang-2', -94.4, -6.2, 15.7, -90.5]] },
+  { id: 'da-nang-2', name: 'Phòng đa năng 2', area: 'k4', map: 'k4-g', floor: 0, x: 821, y: 78, north: 0.5,
+    pano: '8E97076C_9E0C_1839_41DD_A3F5C960BCDA', view: [2.4, -9.8], links: [['k4-hanh-lang-2', 91.9, -4.8, 20.2, -90.5]] },
+  { id: 'am-nhac', name: 'Phòng Âm nhạc', area: 'k4', map: 'k4-g', floor: 0, x: 738, y: 186, north: 94.8,
+    pano: '8E91B7A1_9E0B_F82B_41C3_4DF1FF00BFEE', view: [0.4, -22.8], links: [['k4-hanh-lang-4', -16.3, -1.9, 51.5, -8.3]] },
+  { id: 'my-thuat', name: 'Lớp Mỹ thuật', area: 'k4', map: 'k4-g', floor: 0, x: 875, y: 219, north: 187,
+    pano: '8E96C467_9E0C_3837_41B7_AE6537ABD19F', view: [176.1, -15.8], links: [['k4-hanh-lang-4', -160.4, -2.3, 41.4, 51.6]] },
+  { id: 'k4-hanh-lang-2', name: 'Hành lang 2', area: 'k4', map: 'k4-g', floor: 0, x: 794, y: 13, north: 179.8,
+    pano: '8E971345_9E04_186A_41DC_8E5999122175', view: [-90.5, -8.9], links: [['k4-hanh-lang-1', 92.4, -4.7, 20.6, 179.7], ['da-nang-2', -61.5, -15.9, 6, 2.4], ['da-nang-1', 75.3, -12.9, 7.4, 85.6], ['k4-hanh-lang-3', -82.9, -10.3, 9.4, -0.1]] },
+  { id: 'k4-hanh-lang-3', name: 'Hành lang 3', area: 'k4', map: 'k4-g', floor: 0, x: 939, y: 12, north: 92.9,
+    pano: '8866CBB2_9B61_202E_41AE_BCA1476A0427', view: [0, 0], links: [['k4-hanh-lang-4', 95.4, -6.1, 15.8, -105.2], ['da-nang-1', 150.7, -2.6, 36.8, -6.7], ['k4-hanh-lang-2', 179.9, -7.2, 13.4, 91.9], ['bep-an', 5.3, -6, 16.3, 52.5], ['k3-g-hanh-lang-1', -6.5, -5.5, 17.5, -87.5], ['k4-1-hanh-lang', 60.9, -13.7, 7, 88], ['ho-boi', -0.7, -16.8, 5.6, -22.8]] },
+  { id: 'k4-hanh-lang-4', name: 'Hành lang 4', area: 'k4', map: 'k4-g', floor: 0, x: 951, y: 159, north: 3.3,
+    pano: 'E4FE73F8_D44F_7A0E_41CC_1E05F8812CC5', view: [0, 0], links: [['k4-hanh-lang-3', -7.3, -9.3, 10.4, -84.6], ['am-nhac', -104.5, -3.4, 28.7, 163.7], ['my-thuat', -128.4, -8.4, 11.5, 19.6], ['bep-an', 99.5, -1.1, 86, -63.3]] },
+  { id: 'bep-an', name: 'Khu Bếp & Khu ăn', area: 'k4', map: 'k4-bep', floor: 0, x: 479, y: 634, north: 114,
+    pano: 'F63EF562_E4A4_A673_41D7_988BC924F5AA', view: [55.6, -12.1], links: [['k4-hanh-lang-3', -127.5, -10.5, 9.1, -174.7], ['k3-g-hanh-lang-1', -126, -5, 19.4, -68.7], ['k4-hanh-lang-4', 116.7, -0.4, 100, -104.7]] },
+  { id: 'ho-boi', name: 'Hồ bơi', area: 'pool', map: 'k4-pool', floor: 0, x: 996, y: 827, north: null,
+    pano: '8E913E13_9E0B_EBEF_41D0_DDC1B05E60F8', view: [-22.8, -3.1], links: [['k3-g-hanh-lang-1', -32.3, -5.7, 17.1, -38.7]] },
+  { id: 'k4-1-hanh-lang', name: 'Hành lang tầng 1', area: 'k4-up', map: 'k4-1', floor: 1, x: 1481, y: 410, north: 75.4,
+    pano: '8C466617_9E0C_3817_41D5_4F21D52CAA84', view: [-177.6, -16.1], links: [['k4-hanh-lang-3', -92, -36.5, 2.3, 64.8], ['ebr', 178.8, -6.9, 14, 82.2], ['hoi-truong', 0, -1.5, 64.5, -4.8]] },
+  { id: 'phong-hop', name: 'Phòng họp', area: 'k4-up', map: 'k4-1', floor: 1, x: 524, y: 73, north: 145.1,
+    pano: '8EC7E8FE_9E0C_6819_41CE_60EE6B78C2BE', view: [-16.3, -29.9], links: [['ebr', -8.4, -2.7, 35.8, 82.2]] },
+  { id: 'ebr', name: 'Phòng EBR', area: 'k4-up', map: 'k4-1', floor: 1, x: 684, y: 530, north: -32.1,
+    pano: '8EC24012_9E0C_17E9_41DC_666EC3A63F94', view: [82.2, -7.1], links: [['k4-1-hanh-lang', 88.9, -0.9, 100, -90.8], ['phong-hop', 33.7, -4.2, 23.1, 171.6]] },
+  { id: 'hoi-truong', name: 'Hội trường', area: 'k4-up', map: 'k4-1', floor: 1, x: 2073, y: 451, north: 90.1,
+    pano: '630B692D_54C7_566D_41BF_6D15DF894F4A', view: [0, 0], links: [['k4-1-hanh-lang', 175.2, 0, 100, -90.3]] },
 ];
 
-// Nhà Hội trường: cầu thang cố định ở góc Đông Nam, mỗi tầng một kiểu.
-const HALL_STAIRS = (floor) => ({
-  id: `hall-${floor}-stairs`,
-  name: 'Cầu thang',
-  icon: '🪜',
-  rect: [26, 14, 30, 20],
-  kind: 'stairs',
-  doors: ['W'],
-  visit: false,
-});
-const HALL = [
-  ...[
-    HALL_STAIRS(0),
-    { id: 'hall-0-main', name: 'Hội trường chính', icon: '🎤', rect: [4, -8, 26, 12], kind: 'hall', doors: ['S0.25', 'S0.75'] },
-    { id: 'hall-0-khobd', name: 'Kho bàn di động', icon: '📦', rect: [0, -8, 4, 2], kind: 'storage', doors: ['S'], visit: false },
-    { id: 'hall-0-khobg', name: 'Kho bàn ghế di động', icon: '📦', rect: [26, -8, 30, 0], kind: 'storage', doors: ['E'], visit: false },
-    { id: 'hall-0-thietbi', name: 'Phòng Thiết bị Hội trường', icon: '🎛️', rect: [26, 0, 30, 8], kind: 'storage', doors: ['S'] },
-    { id: 'hall-0-sanh', name: 'Sảnh Hội trường', icon: '🚶', rect: [0, 12, 26, 20], kind: 'corridor', walls: false, visit: false },
-  ].map((r) => ({ ...r, floor: 0 })),
-  ...[
-    HALL_STAIRS(1),
-    { id: 'hall-1-hop', name: 'Phòng Hội đồng', icon: '🤝', rect: [0, -8, 10, 0], kind: 'meeting', doors: ['S'] },
-    { id: 'hall-1-wc', name: 'Nhà vệ sinh', icon: '🚻', rect: [10, -8, 17, 0], kind: 'wc', doors: ['S'], visit: false },
-    { id: 'hall-1-ebr', name: 'EBR — Phòng sinh hoạt chung', icon: '🛋️', rect: [0, 0, 18, 20], kind: 'lounge', walls: false },
-    { id: 'hall-1-hop2', name: 'Phòng Hội đồng 2', icon: '🤝', rect: [17, -8, 21, 0], kind: 'meeting', doors: ['S'] },
-    { id: 'hall-1-tv1', name: 'Thư viện', icon: '📚', rect: [21, -8, 30, 14], kind: 'library', doors: ['W0.6'] },
-    { id: 'hall-1-tv2', name: 'Góc đọc sách', icon: '📖', rect: [18, 0, 21, 14], kind: 'library', walls: false },
-  ].map((r) => ({ ...r, floor: 1 })),
-  ...[
-    HALL_STAIRS(2),
-    { id: 'hall-2-tv1', name: 'Phòng Tham vấn 1', icon: '💬', rect: [0, -8, 12, 0], kind: 'counsel', doors: ['S'] },
-    { id: 'hall-2-tv2', name: 'Phòng Tham vấn 2', icon: '💬', rect: [12, -8, 24, 0], kind: 'counsel', doors: ['S'] },
-    { id: 'hall-2-main', name: 'Trung tâm Tham vấn Học đường', icon: '💗', rect: [0, 0, 26, 14], kind: 'lounge', walls: false },
-    { id: 'hall-2-tv3', name: 'Phòng Tham vấn 3', icon: '💬', rect: [0, 14, 12, 20], kind: 'counsel', doors: ['N'] },
-    { id: 'hall-2-tv4', name: 'Phòng Tham vấn 4', icon: '💬', rect: [12, 14, 24, 20], kind: 'counsel', doors: ['N'] },
-  ].map((r) => ({ ...r, floor: 2 })),
-].map((r) => ({ ...r, area: 'hall', building: 'hall' }));
+/** Điểm xuất phát khi Kỳ lân tới trường. */
+export const SCHOOL_START = 'cong-truong';
 
-const CANTEEN = [
-  { id: 'canteen', name: 'Canteen', icon: '🧃', rect: [30, 24, 36, 30], kind: 'shop', doors: ['N'] },
-  { id: 'khuan', name: 'Khu ăn', icon: '🍱', rect: [6, 24, 30, 34], kind: 'dining', doors: ['W0.5', 'N0.3', 'S0.5'] },
-  { id: 'bep', name: 'Khu vực Bếp', icon: '👩‍🍳', rect: [6, 34, 30, 45], kind: 'kitchen', doors: ['N0.5'] },
-].map((r) => ({ ...r, area: 'canteen' }));
-
-const POOL = [{ id: 'hoboi', name: 'Hồ bơi VA', icon: '🏊', rect: [-18, 26, 2, 44], kind: 'pool', walls: false, area: 'pool' }];
-
-const KINDER = [
-  { id: 'mn-hl', name: 'Hành lang Mầm non', icon: '🚶', rect: [46, 14, 52, 46], kind: 'corridor', walls: false, visit: false },
-  ...[0, 1, 2, 3].flatMap((i) => [
-    { id: `mn-${i * 2 + 1}`, name: `Lớp Mầm non ${i * 2 + 1}`, icon: '🧸', rect: [38, 14 + i * 8, 46, 22 + i * 8], kind: 'kinder', doors: ['E'] },
-    { id: `mn-${i * 2 + 2}`, name: `Lớp Mầm non ${i * 2 + 2}`, icon: '🧸', rect: [52, 14 + i * 8, 60, 22 + i * 8], kind: 'kinder', doors: ['W'] },
-  ]),
-].map((r) => ({ ...r, area: 'kinder' }));
-
-/** Toàn bộ phòng của trường (mọi tầng). */
-export const SCHOOL_ROOMS = [...FRONT, ...SPORTS, ...PRIMARY, ...K3, ...HALL, ...CANTEEN, ...POOL, ...KINDER].map((r) => ({
-  floor: 0,
-  building: null,
-  walls: true,
-  visit: true,
-  doors: [],
-  open: [],
-  ...r,
-}));
-
-/** Các phòng tính vào "đi hết trường" (máy chủ nhận danh sách này qua game_settings 'SCHOOL'). */
-export const SCHOOL_VISIT_ROOMS = SCHOOL_ROOMS.filter((r) => r.visit).map(({ id, area }) => ({ id, area }));
+/** Điểm tính vào Sổ tay trường (máy chủ đọc danh sách này qua game_settings SCHOOL.ROOMS). */
+export const SCHOOL_VISIT_ROOMS = SCHOOL_SPOTS.filter((s) => s.visit !== false).map(({ id, area }) => ({ id, area }));
