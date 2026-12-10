@@ -57,6 +57,16 @@ const BADGE_FOCUS_GROW = (BADGE_FOCUS_SCALE * (1 + BADGE_PULSE) - 1) / 2;
 const BADGE_LIFT_RATE = 12;
 /** Huy hiệu sau lưng camera: coi như ở thật xa theo chiều ngang (px), không xếp chồng với huy hiệu nào. */
 const BADGE_BEHIND_X = 1e6;
+/**
+ * Bảng tên (của mình, của bạn cùng điểm) nằm dưới huy hiệu mũi tên trên màn hình — vd Kỳ lân đi về phía cửa, bảng tên trên
+ * đầu lướt qua đúng huy hiệu của cửa đó — thì mờ còn chừng này cho chữ trên huy hiệu đọc rõ; hở nhau chưa tới
+ * TAG_FADE_MARGIN px đã bắt đầu mờ (khỏi nhấp nháy ở mép), mờ / rõ dần theo TAG_FADE_RATE (1/giây).
+ */
+const TAG_UNDER_BADGE_OPACITY = 0.3;
+const TAG_FADE_MARGIN = 6;
+const TAG_FADE_RATE = 10;
+/** Danh sách bảng tên lấy lại sau mỗi chừng này giây (khỏi tạo mảng mới mỗi khung hình). */
+const TAG_LIST_SEC = 0.5;
 /** Bóng đổ trên sàn ảnh: độ đậm, và vệt bóng mềm dưới chân Kỳ lân (ẩn khi đang trên cầu thang). */
 const FLOOR_SHADOW_OPACITY = 0.24;
 const BLOB_RADIUS = 1.05;
@@ -179,6 +189,12 @@ function canvasTexture(canvas) {
   return t;
 }
 
+/** Vật đang hiện thật: nó và mọi lớp cha đều hiện (vd bảng tên của Kỳ lân bạn ở điểm khác thì đang ẩn). */
+function isShown(object) {
+  for (let o = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
+
 /**
  * Trường VA bằng ảnh 360° thật: mỗi điểm chụp là một "ô" trên cao (xem schoolLayout.js). Ở điểm đang đứng có khối ảnh
  * 360° bao quanh camera, huy hiệu mũi tên tới các điểm khác (bấm được), bóng đổ của Kỳ lân trên sàn ảnh.
@@ -187,8 +203,9 @@ function canvasTexture(canvas) {
  *
  * @param {THREE.Scene} scene
  * @param {{ renderer: THREE.WebGLRenderer, onTap: (object: THREE.Object3D, handler: () => void) => () => void,
- *   sharpLevel: () => number, lookFov: () => number }} deps  `sharpLevel`: mức ảnh nét nhất nên tải (1 nét nhất – 3 chỉ
- *   ảnh mờ), theo sức máy; `lookFov`: góc nhìn dọc (độ) khi nhìn quanh ảnh 360° — để xếp huy hiệu không đè nhau.
+ *   sharpLevel: () => number, lookFov: () => number, nameTags?: () => THREE.Sprite[] }} deps  `sharpLevel`: mức ảnh nét
+ *   nhất nên tải (1 nét nhất – 3 chỉ ảnh mờ), theo sức máy; `lookFov`: góc nhìn dọc (độ) khi nhìn quanh ảnh 360° — để xếp
+ *   huy hiệu không đè nhau; `nameTags`: bảng tên trên đầu các Kỳ lân — nằm dưới huy hiệu thì mờ đi.
  * @returns {{
  *   region: { contains: (x: number, z: number) => boolean, groundHeight: () => number, resolve: (pos: THREE.Vector3) => void },
  *   enter: (index: number) => { ready: Promise<void>, failed: () => boolean },
@@ -203,7 +220,7 @@ function canvasTexture(canvas) {
  *   update: (delta: number, elapsed: number, camera: THREE.PerspectiveCamera, player: THREE.Vector3) => void,
  * }}
  */
-export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
+export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, nameTags = () => [] }) {
   const loader = createTileLoader();
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const root = new THREE.Group();
@@ -229,9 +246,11 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
   /**
    * `aspect`: ngang / cao; `size`: cao gấp mấy lần huy hiệu một dòng; `w`, `h`: cỡ trên màn hình (px, lúc chưa chọn);
    * `rank`: độ cao mũi tên (thứ tự xếp chồng); `x`, `y`: chỗ trên màn hình (px tính từ giữa, `y` hướng lên — cập nhật mỗi
-   * khung hình); `lift`: đang nhấc lên bấy nhiêu px (hai mũi tên quá sát nhau — xem layoutBadges); `behind`: sau lưng camera.
+   * khung hình); `lift`: đang nhấc lên bấy nhiêu px (hai mũi tên quá sát nhau — xem layoutBadges); `behind`: sau lưng camera;
+   * `k`: đang to gấp mấy lần cỡ thường (huy hiệu đang chọn to ra, nhấp nhô).
    * @type {{ link: object, sprite: THREE.Sprite, normal: THREE.Texture, focus: THREE.Texture, aspect: number, size: number,
-   *   w: number, h: number, rank: number, x: number, y: number, lift: number, behind: boolean, offTap: () => void }[]}
+   *   w: number, h: number, rank: number, x: number, y: number, lift: number, behind: boolean, k: number,
+   *   offTap: () => void }[]}
    */
   let badgeList = [];
   /** Số px nhấc lên cần có của từng huy hiệu (layoutBadges — dùng lại mỗi khung hình). */
@@ -239,6 +258,10 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
   /** Khoảng cách ngang trên màn hình giữa hai huy hiệu (px). */
   const acrossScreen = (a, b) => Math.abs(badgeList[a].x - badgeList[b].x);
   const screenPos = new THREE.Vector3();
+  const tagScale = new THREE.Vector3();
+  /** Bảng tên các Kỳ lân (nameTags), lấy lại mỗi TAG_LIST_SEC giây. */
+  let tagList = [];
+  let tagListAge = Infinity;
   /** Vừa dựng huy hiệu: khung hình tới đặt thẳng vào chỗ xếp chồng, không trượt. */
   let snapLifts = true;
   let focused = null;
@@ -310,7 +333,7 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
       sprite.scale.set(badgeBase * size * aspect, badgeBase * size, 1);
       badges.add(sprite);
       badgeList.push({
-        link, sprite, normal, focus, aspect, size, w, h, rank: pitch, x: 0, y: 0, lift, behind: false,
+        link, sprite, normal, focus, aspect, size, w, h, rank: pitch, x: 0, y: 0, lift, behind: false, k: 1,
         offTap: onTap(sprite, () => arrowHandler?.(link)),
       });
     }
@@ -409,6 +432,9 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
     current = null;
     clearBadges();
     root.visible = false;
+    // Ra đảo: bảng tên rõ lại hẳn (update không chạy khi ở ngoài trường).
+    for (const tag of nameTags()) tag.material.opacity = 1;
+    tagListAge = Infinity;
   }
 
   /** Tải trước ảnh mờ của một điểm (khi Kỳ lân tiến về phía mũi tên) để chuyển cảnh không phải chờ. */
@@ -514,6 +540,50 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
     }
   }
 
+  /**
+   * Bảng tên nằm dưới huy hiệu mũi tên trên màn hình (huy hiệu vẽ đè lên) → mờ dần còn TAG_UNDER_BADGE_OPACITY cho chữ
+   * trên huy hiệu đọc rõ; ra khỏi huy hiệu thì rõ lại. Gọi sau layoutBadges (cần chỗ & cỡ huy hiệu của khung hình này).
+   * @param {number} delta
+   * @param {THREE.PerspectiveCamera} camera
+   */
+  function fadeNameTags(delta, camera) {
+    const halfW = renderer.domElement.clientWidth / 2;
+    const halfH = renderer.domElement.clientHeight / 2;
+    const P = camera.projectionMatrix.elements;
+    const ease = 1 - Math.exp(-TAG_FADE_RATE * delta);
+    tagListAge += delta;
+    if (tagListAge >= TAG_LIST_SEC) {
+      tagList = nameTags();
+      tagListAge = 0;
+    }
+    for (const tag of tagList) {
+      let under = false;
+      if (badges.visible && isShown(tag)) {
+        tag.getWorldPosition(screenPos).applyMatrix4(camera.matrixWorldInverse);
+        if (screenPos.z < 0) {
+          screenPos.applyMatrix4(camera.projectionMatrix);
+          // Sprite không co giãn: cỡ trên màn hình = scale (kể cả của Kỳ lân chứa nó) × projectionMatrix; neo theo `center`.
+          tagScale.setFromMatrixScale(tag.matrixWorld);
+          const w = tagScale.x * P[0] * halfW;
+          const h = tagScale.y * P[5] * halfH;
+          const cx = screenPos.x * halfW + (0.5 - tag.center.x) * w;
+          const cy = screenPos.y * halfH + (0.5 - tag.center.y) * h;
+          for (const b of badgeList) {
+            if (b.behind) continue;
+            const gapX = Math.abs(b.x - cx) - (b.w * b.k + w) / 2;
+            const gapY = Math.abs(b.y + b.lift - cy) - (b.h * b.k + h) / 2;
+            if (gapX < TAG_FADE_MARGIN && gapY < TAG_FADE_MARGIN) {
+              under = true;
+              break;
+            }
+          }
+        }
+      }
+      const m = tag.material;
+      m.opacity += ((under ? TAG_UNDER_BADGE_OPACITY : 1) - m.opacity) * ease;
+    }
+  }
+
   function update(delta, elapsed, camera, player) {
     if (!root.visible) return;
     current?.pano.update(delta, camera);
@@ -528,10 +598,12 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov }) {
       const b = badgeList[i];
       const k = b.link.to === focused ? BADGE_FOCUS_SCALE * (1 + Math.sin(elapsed * 4 + i) * BADGE_PULSE) : 1;
       const h = badgeBase * b.size * k;
+      b.k = k;
       b.sprite.scale.set(h * b.aspect, h, 1);
       // To ra quanh giữa huy hiệu: phần nhấc lên giữ nguyên số điểm ảnh (không thì to ra kéo cả huy hiệu lên đè huy hiệu trên).
       b.sprite.center.y = 0.5 - b.lift / (b.h * k);
     }
+    fadeNameTags(delta, camera);
     const lift = player.y - SCHOOL_FLOOR_Y;
     blob.visible = inSchool(player.x, player.z) && Math.abs(lift) < BLOB_MAX_LIFT;
     blob.position.set(player.x, SCHOOL_FLOOR_Y + 0.015, player.z);

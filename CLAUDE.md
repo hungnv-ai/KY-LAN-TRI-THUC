@@ -103,6 +103,7 @@ src/
                       #   mũi tên trên sàn + huy hiệu đứng thẳng cỡ cố định (bấm được, nhãn nơi tới — lên / xuống lầu hay
                       #   sang khu khác thì hai dòng; quá sát nhau thì tự xếp chồng theo chỗ thật trên màn hình mỗi khung
                       #   hình; arrows: bề ngang & độ cao huy hiệu trên màn hình để Kỳ lân đứng không che), bóng Kỳ lân,
+                      #   bảng tên lướt qua dưới huy hiệu thì mờ đi cho nhãn đọc rõ (nameTags),
                       #   chỉ cho đi trên sàn trống (region cho island.addRegion; setFreeWalk khi Kỳ lân tự đi)
     nature.js         # cây cối (InstancedMesh: tán tròn, thông, anh đào, lá vàng, dừa), bụi, đá, nấm, cỏ cao + điểm nhấn:
                       #   hồ sen, cối xay gió, khu cắm trại, chòi nghỉ, vườn đá tre, hải đăng, dù bãi biển
@@ -147,8 +148,8 @@ src/
     giftShopView.js / petView.js / cardView.js / eventView.js / bellView.js
     peopleView.js     # danh sách người cùng đảo (bấm 👥) + nút "Tới chỗ bạn"
     milestonesView.js # bảng mốc quãng đường (bấm ô 🏃)
-    schoolView.js     # Trường VA: viên 📍 vị trí, 📒 Sổ tay trường (album ảnh), 🗺️ bản đồ tầng thật (bấm nơi đã ghé để tới
-                      #   nhanh), màn che khi vào / rời trường
+    schoolView.js     # Trường VA: viên 📍 vị trí, 📒 Sổ tay trường (album ảnh), 🗺️ bản đồ tầng thật (mở đúng thẻ khu · tầng
+                      #   đang đứng, bấm nơi đã ghé để tới nhanh), màn che khi vào / rời trường
     minimap.js        # bản đồ nhỏ góc phải: đảo, đường, Vùng Đất, bạn bè, vị trí & hướng của mình
                       #   (trong trường: ảnh sơ đồ tầng thật + các điểm + hướng đang nhìn)
     badgeTip.js       # chú thích nhỏ cạnh con trỏ (tên mốc khi rê vào huy hiệu bảng tên)
@@ -171,7 +172,8 @@ src/
                       #   cửa (vòng quanh camera, không xuyên ống kính; sát camera thì bước chậm lại) → bước qua lúc ảnh hoà dần
                       #   → bước vào nơi mới (vào phòng / cầu thang: camera nhìn lại cửa; hành lang: bước ra từ sau lưng người
                       #   xem), camera lò xo êm (≤ 90°/giây); đứng ~1 giây → lời giới thiệu + visit_school_room;
-                      #   chỉ thấy người cùng điểm
+                      #   chỉ thấy người cùng điểm; mở Sổ tay / bản đồ thì khung hình dịch (setPanelFocus) cho bảng bên khỏi
+                      #   che Kỳ lân
     mounts.js         # nút 🛹: đi bộ → ván trượt → mây thần (mở khoá theo km), tốc độ cưỡi, gửi cho người khác thấy
     explore.js        # Khám phá Vùng Đất: chạy, câu hỏi mỗi 100 m, cột Vùng Đất, xu, hộp quà
     social.js         # nhiều người chơi trên đảo + chạm vào Kỳ lân người khác + thiệp sự kiện

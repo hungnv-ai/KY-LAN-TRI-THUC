@@ -52,10 +52,10 @@ function photo(src, fallback, alt = '') {
  *     spots: { id: string, name: string, place: string, thumb: string, fallback: string, visited: boolean, current: boolean }[] }[],
  *   visited: number, total: number,
  *   reward: { ROOM_XP: number, ROOM_COINS: number, AREA_XP: number, AREA_COINS: number, ALL_XP: number, ALL_COINS: number },
- *   inSchool: boolean, onGo: () => void, onTravel: (id: string) => void,
+ *   inSchool: boolean, onGo: () => void, onTravel: (id: string) => void, onClose?: () => void,
  * }} opts
  */
-export function openSchoolNotebook({ areas, visited, total, reward, inSchool, onGo, onTravel }) {
+export function openSchoolNotebook({ areas, visited, total, reward, inSchool, onGo, onTravel, onClose }) {
   const pct = total ? Math.min(100, (visited / total) * 100) : 0;
   const head = h(
     'div',
@@ -128,6 +128,7 @@ export function openSchoolNotebook({ areas, visited, total, reward, inSchool, on
       h('p', { class: 'muted ms-note' }, 'Ảnh 360° thật của Trường VA (tour VR360 của trường). Đi theo mũi tên trên sàn, lên lầu bằng cầu thang ⬆️.'),
     ),
     variant: 'side',
+    onClose,
   });
 }
 
@@ -136,10 +137,10 @@ export function openSchoolNotebook({ areas, visited, total, reward, inSchool, on
  * @param {{
  *   maps: { id: string, title: string, image: string, w: number, h: number, done: number, total: number,
  *     spots: { id: string, name: string, x: number, y: number, color: string, visited: boolean, current: boolean }[] }[],
- *   initial: string | null, onTravel: (id: string) => void,
+ *   initial: string | null, onTravel: (id: string) => void, onClose?: () => void,
  * }} opts
  */
-export function openSchoolMap({ maps, initial, onTravel }) {
+export function openSchoolMap({ maps, initial, onTravel, onClose }) {
   const panel = h('div', { class: 'school-map-panel', role: 'tabpanel' });
   const hint = h('p', { class: 'muted school-hint', 'aria-live': 'polite' }, 'Chấm màu: nơi đã ghé (bấm để tới nhanh) · chấm trắng: chưa ghé · 📍 bạn đang ở đây.');
   const tabBar = h(
@@ -166,13 +167,19 @@ export function openSchoolMap({ maps, initial, onTravel }) {
     }
   }
 
+  /** Cuộn hàng thẻ khu · tầng cho thẻ đang chọn nằm giữa (chỉ cuộn hàng thẻ, không cuộn trang). */
+  function revealTab() {
+    const tab = tabBar.querySelector('.tab[aria-selected="true"]');
+    if (!tab) return;
+    const t = tab.getBoundingClientRect();
+    const bar = tabBar.getBoundingClientRect();
+    tabBar.scrollLeft += t.left + t.width / 2 - (bar.left + bar.width / 2);
+  }
+
   function select(id) {
     const m = maps.find((x) => x.id === id) ?? maps[0];
-    tabBar.querySelectorAll('.tab').forEach((b) => {
-      const on = b.dataset.tab === m.id;
-      b.setAttribute('aria-selected', String(on));
-      if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' });
-    });
+    tabBar.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === m.id)));
+    revealTab();
     const pins = m.spots.map((s) =>
       h(
         'button',
@@ -198,7 +205,9 @@ export function openSchoolMap({ maps, initial, onTravel }) {
   }
 
   select(initial ?? maps[0].id);
-  openSheet({ title: '🗺️ Bản đồ Trường VA', content: h('div', {}, tabBar, panel, hint), variant: 'side' });
+  openSheet({ title: '🗺️ Bản đồ Trường VA', content: h('div', {}, tabBar, panel, hint), variant: 'side', onClose });
+  // Hàng thẻ chỉ cuộn được khi đã nằm trong bảng trên màn hình: tới ngay thẻ tầng đang đứng (vd Khu 3 · Tầng G).
+  revealTab();
 }
 
 let veil = null;

@@ -393,17 +393,19 @@ function frameFor(dx, dz, lift) {
  *   explore: ReturnType<typeof import('./explore.js').createExplore>,
  *   rewards: ReturnType<typeof import('./rewards.js').createRewards>,
  *   fx: ReturnType<typeof import('../scene/fx.js').createFx>,
- *   dayCycle: { setHourOverride: (h: number | null) => void }, quality: { level: () => number } }} deps
+ *   dayCycle: { setHourOverride: (h: number | null) => void }, quality: { level: () => number },
+ *   nameTags?: () => import('three').Sprite[] }} deps  `nameTags`: bảng tên trên đầu các Kỳ lân (nằm dưới huy hiệu mũi
+ *   tên thì mờ đi)
  * @returns {{ update: (delta: number, elapsed: number) => void, inSchool: () => boolean,
  *   peerVisible: (pos: { x: number, z: number }) => boolean,
  *   minimap: (peers: { x: number, z: number }[]) => object | null, openMap: () => void,
  *   goTo: (x: number, z: number) => boolean, enter: () => void }}
  */
-export function setupSchool({ scene, world, island, mascot, explore, rewards, fx, dayCycle, quality }) {
+export function setupSchool({ scene, world, island, mascot, explore, rewards, fx, dayCycle, quality, nameTags }) {
   const player = mascot.object.position;
   // Mức ảnh nét nhất: máy khoẻ tải 2048 px/mặt, máy yếu 1024 px, bật "tiết kiệm dữ liệu" thì chỉ ảnh mờ.
   const sharpLevel = () => (navigator.connection?.saveData ? 3 : quality.level() <= 1 ? 1 : 2);
-  const stage = createSchool(scene, { renderer: world.renderer, onTap: world.onTap, sharpLevel, lookFov: world.lookFov });
+  const stage = createSchool(scene, { renderer: world.renderer, onTap: world.onTap, sharpLevel, lookFov: world.lookFov, nameTags });
   island.addRegion(stage.region);
   stage.onArrowTap((link) => go(link));
 
@@ -1130,7 +1132,12 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
         current: s.id === here,
       })),
     }));
-    openSchoolNotebook({ areas, visited: countVisited(), total: SCHOOL_VISIT_ROOMS.length, reward: SCHOOL, inSchool: inside, onGo: () => enter(), onTravel: (id) => enter(id) });
+    openSchoolNotebook({
+      areas, visited: countVisited(), total: SCHOOL_VISIT_ROOMS.length, reward: SCHOOL, inSchool: inside,
+      onGo: () => enter(), onTravel: (id) => enter(id), onClose: unfocusPanel,
+    });
+    // Gọi sau khi mở: mở bảng mới sẽ đóng bảng cũ (và onClose của nó).
+    world.setPanelFocus(true);
   }
 
   function openMap() {
@@ -1149,7 +1156,13 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
         spots: list.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, color: AREA_COLOR[s.area] ?? OTHER_COLOR, visited: visited.has(s.id), current: s.id === here?.id })),
       };
     });
-    openSchoolMap({ maps, initial: (here ?? spotById(lastSpot))?.map ?? null, onTravel: (id) => enter(id) });
+    openSchoolMap({ maps, initial: (here ?? spotById(lastSpot))?.map ?? null, onTravel: (id) => enter(id), onClose: unfocusPanel });
+    world.setPanelFocus(true);
+  }
+
+  /** Đóng Sổ tay / bản đồ: khung hình về giữa (lúc mở, khung hình dịch sang trái cho bảng bên phải khỏi che Kỳ lân). */
+  function unfocusPanel() {
+    world.setPanelFocus(false);
   }
 
   const mapSpots = new Map(SCHOOL_MAPS.map((m) => [m.id, SCHOOL_SPOTS.filter((s) => s.map === m.id && s.visit !== false)]));
