@@ -195,7 +195,8 @@ async function boot() {
   quests = setupQuests({ mascot, wildlife, rewards, fx });
   mounts = setupMounts({ mascot, fx, explore });
   treasure = setupTreasure({ scene: world.scene, island, mascot, rewards, fx });
-  school = setupSchool({ scene: world.scene, world, island, mascot, explore, rewards, fx, dayCycle, quality });
+  // social dựng ngay sau (cần school) → lấy bảng tên lúc dùng.
+  school = setupSchool({ scene: world.scene, world, island, mascot, explore, rewards, fx, dayCycle, quality, nameTags: () => social?.nameTagSprites() ?? [] });
 
   social = setupSocial({
     world,

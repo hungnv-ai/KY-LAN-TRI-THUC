@@ -173,7 +173,7 @@ export const SCHOOL_SPOTS = [
     pano: '8C333085_9E0C_18EB_41E3_B9893A09DD42', view: [-38.6, -7.4], links: [['ho-boi', 32.1, -9.4, 10.2, -22.8], ['k3-g-hanh-lang-2', -37.7, -33.9, 2.5, 11.4], ['tn-ly', -37.8, -12.1, 8, 0], ['tn-hoa', -102.3, -18.2, 5.2, 165.8], ['k4-hanh-lang-3', 92.5, -17.3, 5.5, 173.5], ['bep-an', 111.3, -11.1, 8.7, 54], ['sanh-k3', -153.9, -9.8, 9.8, 55.3]],
     free: 'bbbbcdeUUUVWhhhhjqqqqOOOOO__________________-QQQQ_ihhhh____qZUUUUhfdcbbb' },
   { id: 'k3-g-hanh-lang-2', name: 'Hành lang 2', area: 'k3-g', map: 'k3-g', floor: 0, x: 832, y: 200, north: -46.7,
-    pano: '8EC419E8_9E0C_283A_41DF_AF5A6F7E6BA8', view: [11.4, -2.1], links: [['k3-tin-hoc', -6.3, -16.2, 5.9, -3], ['k3-1-hanh-lang-2', 22.1, -10, 9.7, 3.1], ['k3-g-hanh-lang-1', 21, -8.9, 10.8, -38.7], ['k3-g-hanh-lang-1', 1.2, -29.4, 3, -38.7], ['stem', 1.7, -7.1, 13.6, 32.2], ['k3-g-wc-nam', 78.5, -15.9, 6, -90.2], ['k3-g-wc-nu', 106.5, -25.5, 3.6, 24.3], ['robot', 2.9, -10.3, 9.3, 32.2]],
+    pano: '8EC419E8_9E0C_283A_41DF_AF5A6F7E6BA8', view: [11.4, -2.1], links: [['k3-tin-hoc', -6.3, -16.2, 5.9, -3], ['k3-1-hanh-lang-2', 22.1, -10, 9.7, 3.1], ['k3-g-hanh-lang-1', 1.2, -29.4, 3, -38.7], ['stem', 1.7, -7.1, 13.6, 32.2], ['k3-g-wc-nam', 78.5, -15.9, 6, -90.2], ['k3-g-wc-nu', 106.5, -25.5, 3.6, 24.3], ['robot', 2.9, -10.3, 9.3, 32.2]],
     free: '_yylcWUPNLKKKKIIIIIKKJJJJ____pnmllBBBBBBBBA99999_________________AAAAAAL' },
   { id: 'tn-hoa', name: 'Phòng Thí nghiệm Hoá học', area: 'k3-g', map: 'k3-g', floor: 0, x: 183, y: 108, north: 74.9,
     pano: '8EC5DF05_9E0C_69EB_418D_A8620FECA868', view: [165.8, -0.9], links: [['k3-g-hanh-lang-1', 106, -4.3, 22.4, -38.7]],

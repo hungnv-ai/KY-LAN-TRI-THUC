@@ -51,7 +51,8 @@ export function createRewards({ world, mascot, fx, onRankUp }) {
   async function announce(reward, label) {
     if (reward.xp || reward.coins) {
       const golden = reward.golden ? ' ⏰x2' : '';
-      showToast(`${label}: +${formatNumber(reward.xp ?? 0)} XP${golden}, +${formatNumber(reward.coins ?? 0)} Xu`, {
+      // Số dính liền đơn vị (khoảng trắng không ngắt dòng): thông báo dài xuống dòng thì không bị "+5" một dòng, "Xu" một dòng.
+      showToast(`${label}: +${formatNumber(reward.xp ?? 0)} XP${golden}, +${formatNumber(reward.coins ?? 0)} Xu`, {
         type: 'success',
         icon: '🎁',
       });
