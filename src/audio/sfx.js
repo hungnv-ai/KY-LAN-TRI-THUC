@@ -118,8 +118,30 @@ function swoosh(at, dur, from, to, vol = 0.12) {
   src.start(t0);
 }
 
+/** Tiếng gõ khẽ (nhiễu lọc thấp, tắt rất nhanh) — một bước chân. */
+function tap(at, dur, freq, vol) {
+  const c = ensureContext();
+  if (!c || muted) return;
+  const t0 = c.currentTime + at;
+  const length = Math.floor(c.sampleRate * dur);
+  const buffer = c.createBuffer(1, length, c.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
+  const src = c.createBufferSource();
+  src.buffer = buffer;
+  const filter = c.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = freq;
+  const gain = c.createGain();
+  gain.gain.value = vol;
+  src.connect(filter).connect(gain).connect(master);
+  src.start(t0);
+}
+
 // Tần số nốt (Hz).
+const G4 = 392;
 const C5 = 523.25;
+const D5 = 587.33;
 const E5 = 659.25;
 const G5 = 783.99;
 const A5 = 880;
@@ -192,9 +214,21 @@ export const sfx = {
     [C6, G6, C6].forEach((f, i) => tone(f, i * 0.02, 1.6, { type: 'sine', vol: 0.12 }));
     tone(E6, 0.01, 1.2, { type: 'triangle', vol: 0.06 });
   },
+  /** Chuông vào học (Kỳ lân tới Trường VA): ding – dong – ding – dong, hai câu. */
+  schoolBell() {
+    [E5, C5, D5, G4, G4, D5, E5, C5].forEach((f, i) => {
+      const at = i * 0.34 + (i >= 4 ? 0.25 : 0);
+      tone(f, at, 1.1, { type: 'sine', vol: 0.09 });
+      tone(f * 2, at, 0.5, { type: 'triangle', vol: 0.025 });
+    });
+  },
   /** Bước sang điểm mới trong Trường VA (ảnh 360°). */
   whoosh() {
     swoosh(0, 0.5, 380, 1500);
+  },
+  /** Một bước chân (Kỳ lân tự đi trong Trường VA). */
+  step() {
+    tap(0, 0.07, 700 + Math.random() * 350, 0.32);
   },
   /** Trứng nở. */
   hatch() {

@@ -284,6 +284,8 @@ button {
   position: fixed;
   left: 50%;
   top: 0;
+  /* left đặt theo đầu Kỳ lân chỉ chừa phần màn hình bên phải → chữ xuống dòng sớm; cho rộng theo chữ tới max-width. */
+  width: max-content;
   max-width: min(280px, 80vw);
   padding: 10px 14px;
   border-radius: var(--radius);
@@ -2510,6 +2512,9 @@ body.is-intro .minimap {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  /* left: 50% chỉ chừa nửa màn hình → chữ xuống dòng sớm; cho rộng theo chữ, tối đa gần hết màn hình. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   padding: 10px 18px;
   border: 3px solid #fff;
   border-radius: 999px;
@@ -2537,6 +2542,23 @@ body.is-intro .minimap {
 @media (pointer: coarse) {
   .interact-key {
     display: none;
+  }
+}
+
+/* Điện thoại: nằm giữa cần điều khiển (trái: 14 + 104 px) và cột nút nhanh (phải: 8 + 44 px), chừa 8 px mỗi bên —
+   không đè lên chỗ chạm của cần điều khiển (chạm nhầm sẽ làm Kỳ lân tự đi); tên dài xuống hai dòng cân nhau. */
+@media (max-width: 480px) {
+  .interact-btn {
+    left: calc((100vw + 126px - 60px) / 2);
+    max-width: calc(100vw - 126px - 60px);
+    padding: 8px 14px;
+    font-size: 14px;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .interact-icon {
+    font-size: 19px;
   }
 }
 

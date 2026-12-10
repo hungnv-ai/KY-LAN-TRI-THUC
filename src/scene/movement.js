@@ -22,13 +22,14 @@ const UP = new THREE.Vector3(0, 1, 0);
  * @param {THREE.Camera} camera
  * @returns {{ update: (delta: number, input: { x: number, y: number, run: boolean }) => number,
  *   teleport: (x: number, z: number) => void, faceCamera: () => void, setRideSpeed: (speed: number) => void,
- *   speed: () => number }}
+ *   setSpeedScale: (k: number) => void, speed: () => number }}
  *   `update` trả về số mét đã đi trong frame; `faceCamera` quay mặt Kỳ lân về phía người chơi.
  */
 export function createMovement(mascot, island, camera) {
   const position = mascot.object.position;
   const velocity = new THREE.Vector3();
   let rideSpeed = 0; // > 0 khi đang cưỡi ván trượt / mây (tốc độ cố định, không bước chân)
+  let speedScale = 1; // < 1 khi đi trong Trường VA (ảnh thật, phòng nhỏ → đi chậm lại)
   let faceYaw = null; // hướng cần quay khi đứng yên (ví dụ quay mặt về camera)
   position.y = island.groundHeight(position.x, position.z);
 
@@ -41,7 +42,7 @@ export function createMovement(mascot, island, camera) {
 
     const magnitude = Math.min(1, Math.hypot(input.x, input.y));
     const base = rideSpeed > 0 ? rideSpeed : input.run ? EXPLORE.RUN_SPEED : EXPLORE.WALK_SPEED;
-    const speed = base * magnitude;
+    const speed = base * magnitude * speedScale;
     tmpMove.set(0, 0, 0).addScaledVector(tmpForward, input.y).addScaledVector(tmpRight, input.x);
     if (tmpMove.lengthSq() > 0) tmpMove.normalize().multiplyScalar(speed);
 
@@ -88,5 +89,10 @@ export function createMovement(mascot, island, camera) {
     rideSpeed = speed;
   }
 
-  return { update, teleport, faceCamera, setRideSpeed, speed: () => Math.hypot(velocity.x, velocity.z) };
+  /** Nhân tốc độ đi / chạy / cưỡi (1 = bình thường). @param {number} k */
+  function setSpeedScale(k) {
+    speedScale = k;
+  }
+
+  return { update, teleport, faceCamera, setRideSpeed, setSpeedScale, speed: () => Math.hypot(velocity.x, velocity.z) };
 }
