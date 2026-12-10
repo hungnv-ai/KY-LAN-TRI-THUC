@@ -21,6 +21,7 @@ import {
   linkLabel,
   mapById,
   mapImageUrl,
+  pickupPoint,
   restPoint,
   spotById,
   spotIndex,
@@ -160,6 +161,19 @@ const PROMPT_MIN_R = 1.6;
 /** Tốc độ (đơn vị/giây) coi như đang cố đi tiếp. */
 const PUSH_SPEED = 0.6;
 /**
+ * Xu & hộp quà như trên đảo (giới hạn mỗi ngày dùng chung): mỗi nơi PICKUP_COINS xu rơi trên sàn trống, không ở lối ra —
+ * lệch ≤ PICKUP_EXIT_ANGLE độ so với lối ra thì phải cách tầm "bước qua cửa" thêm PICKUP_EXIT_MARGIN đơn vị (đi nhặt
+ * không bước nhầm sang nơi khác), không nằm trên đường Kỳ lân bước vào (xét mỗi PICKUP_PATH_STEP đơn vị). Cột sáng hộp
+ * quà thấp còn PICKUP_BEAM lần (dưới trần phòng).
+ */
+const PICKUP_COINS = 3;
+const PICKUP_EXIT_ANGLE = TRIGGER_ANGLE + 10;
+const PICKUP_EXIT_MARGIN = EXIT_REACH + 1.2;
+const PICKUP_PATH_STEP = 1;
+const PICKUP_BEAM = 0.35;
+/** Câu hỏi dọc đường (đủ 100 m) trong trường: chờ Kỳ lân đứng ở một nơi bấy nhiêu giây (giới thiệu xong nơi đó) mới hỏi. */
+const QUESTION_AFTER_SEC = 3.5;
+/**
  * Camera tự quay theo Kỳ lân khi lệch quá FOLLOW_DEADZONE độ (màn hình hẹp: tối đa FOLLOW_EDGE × nửa góc nhìn ngang);
  * vừa tự kéo ảnh thì tạm không quay theo.
  */
@@ -195,6 +209,14 @@ function guideLine(spot) {
 function polar(yaw, r) {
   const d = yawToDir(yaw);
   return { x: d.x * r, z: d.z * r };
+}
+
+/** Các điểm cách nhau không quá PICKUP_PATH_STEP trên đoạn a → b (kể cả hai đầu). */
+function segmentSamples(a, b) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / PICKUP_PATH_STEP));
+  const out = [];
+  for (let k = 0; k <= n; k++) out.push({ x: lerp(a.x, b.x, k / n), z: lerp(a.z, b.z, k / n) });
+  return out;
 }
 
 /** Hướng `yaw` (độ, quy ước tour) → góc quay người (radian, như rotation.y). */
@@ -399,7 +421,11 @@ function frameFor(dx, dz, lift) {
  * @returns {{ update: (delta: number, elapsed: number) => void, inSchool: () => boolean,
  *   peerVisible: (pos: { x: number, z: number }) => boolean,
  *   minimap: (peers: { x: number, z: number }[]) => object | null, openMap: () => void,
- *   goTo: (x: number, z: number) => boolean, enter: () => void }}
+ *   goTo: (x: number, z: number) => boolean, enter: () => Promise<void>,
+ *   progress: () => { visited: number, total: number, resume: { name: string, place: string, start: boolean } } }}
+ *   `resume.start`: nơi sẽ tới là cổng trường (điểm bắt đầu).
+ *   Trong trường cũng có như trên đảo: km (kể cả quãng Kỳ lân tự đi), câu hỏi dọc đường mỗi 100 m (hỏi lúc đứng lại),
+ *   xu vàng & hộp quà rơi trên sàn trống của nơi đang đứng.
  */
 export function setupSchool({ scene, world, island, mascot, explore, rewards, fx, dayCycle, quality, nameTags }) {
   const player = mascot.object.position;
@@ -562,9 +588,13 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
     aim(delta, f.yaw + clamp(angleDiff(dirToYaw(tmp.x, tmp.z), f.yaw), -edge, edge), f.pitch, f.zoom);
   }
 
-  /** Chân bước đều theo tốc độ `speed`; tiếng bước chân sau mỗi STEP_EVERY đơn vị đường (`dist`: quãng vừa đi). */
+  /**
+   * Chân bước đều theo tốc độ `speed`; tiếng bước chân sau mỗi STEP_EVERY đơn vị đường (`dist`: quãng vừa đi). Quãng
+   * Kỳ lân tự đi cũng được tính km, câu hỏi dọc đường như khi tự chạy trên đảo.
+   */
   function walkFx(m, speed, dist) {
     mascot.setLocomotion(speed / EXPLORE.WALK_SPEED);
+    explore.addWalked(dist);
     m.stepAcc += dist;
     if (m.stepAcc < STEP_EVERY) return;
     m.stepAcc -= STEP_EVERY;
@@ -633,6 +663,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
     backButton.setHidden(!on);
     explore.setSpeedScale(on ? SCHOOL_SPEED_SCALE : 1);
     if (on) return;
+    explore.setPickupArea(null); // xu & hộp quà về lại khắp đảo
     current = -1;
     links = [];
     exits = [];
@@ -640,6 +671,27 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
     focusedTo = null;
     pill.set(null);
     hideInteract(SOURCE);
+  }
+
+  /**
+   * Xu & hộp quà của nơi đang đứng (mỗi nơi mới có xu mới; hộp quà đang hiện đi theo sang): rơi trên sàn trống, tránh
+   * lối ra, chỗ Kỳ lân đang đứng và các điểm `keep` (đường bước vào, chỗ sắp đứng — tính từ chỗ đặt máy chụp).
+   * @param {{ x: number, z: number }[]} keep
+   */
+  function placePickups(keep) {
+    const index = current;
+    const o = spotOrigin(index);
+    const spotExits = exits;
+    explore.setPickupArea({
+      coins: PICKUP_COINS,
+      beam: PICKUP_BEAM,
+      point(taken) {
+        const avoid = [...keep, { x: player.x - o.x, z: player.z - o.z }];
+        for (const p of taken) avoid.push({ x: p.x - o.x, z: p.z - o.z });
+        const p = pickupPoint(index, { exits: spotExits, avoid, exitAngle: PICKUP_EXIT_ANGLE, exitMargin: PICKUP_EXIT_MARGIN });
+        return p && { x: o.x + p.x, y: o.y, z: o.z + p.z };
+      },
+    });
   }
 
   // ── Vào / tới nhanh / rời trường ─────────────────────────────────────
@@ -691,6 +743,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
       greeted.add(spot.id); // vừa vào trường: giữ lời chào mừng (có hướng dẫn) thay cho lời giới thiệu nơi này
     }
     arriveAt(index);
+    placePickups([{ x: player.x - o.x, z: player.z - o.z }]);
     const ok = await waitReady(load, () => setSchoolVeil({ text: 'Đang tải ảnh 360° của trường…' }));
     busy = false;
     explore.setFrozen(false);
@@ -973,6 +1026,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
     const o = spotOrigin(current);
     explore.teleport(o.x + from.x, o.z + from.z);
     setLocal(from.x, from.z, entry.y);
+    placePickups(segmentSamples(from, to));
     mascot.object.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
     cameFrom = { id: fromId, x: o.x + to.x, z: o.z + to.z };
   }
@@ -1187,6 +1241,10 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
     };
   }
 
+  // Câu hỏi dọc đường (đủ 100 m) trong trường: không hỏi giữa lúc đang đi / bước qua cửa — chờ Kỳ lân đứng lại ở một
+  // nơi, giới thiệu xong nơi đó rồi mới hỏi.
+  explore.setQuestionGate(() => !inside || (!busy && !move && dwell >= QUESTION_AFTER_SEC));
+
   // ── Mỗi khung hình ───────────────────────────────────────────────────
   function update(delta, elapsed) {
     stage.update(delta, elapsed, world.camera, player);
@@ -1230,6 +1288,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
         lookBack: move?.plan.lookBack ?? null,
         links: links.map((l) => l.to),
         visited: [...visited],
+        dwell,
       }),
     };
   }
@@ -1258,5 +1317,14 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
       return false;
     },
     enter: () => enter(),
+    /** Tiến độ Sổ tay và nơi sẽ tới khi vào trường (nơi đứng lần trước, lần đầu là cổng trường) — cho màn chọn nơi đi. */
+    progress() {
+      const spot = spotById(lastSpot) ?? spotById(SCHOOL_START);
+      return {
+        visited: countVisited(),
+        total: SCHOOL_VISIT_ROOMS.length,
+        resume: { name: spot.name, place: spotPlace(spot), start: spot.id === SCHOOL_START },
+      };
+    },
   };
 }

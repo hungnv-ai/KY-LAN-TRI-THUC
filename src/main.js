@@ -9,7 +9,7 @@ import { setupPets } from './features/pets.js';
 import { setupEvents } from './features/events.js';
 import { setupGoldenBell } from './features/goldenBell.js';
 import { setupOverview } from './features/overview.js';
-import { playIntro } from './features/intro.js';
+import { chooseStart } from './features/destination.js';
 import { setupZoneGrowth } from './features/zoneGrowth.js';
 import { setupMenu } from './features/menu.js';
 import { createRewards } from './features/rewards.js';
@@ -243,7 +243,8 @@ async function boot() {
     getTreasure: () => treasure.hint(),
     getSchool: (peers) => school.minimap(peers),
   });
-  await playIntro({ world });
+  // Chọn nơi đi: Trường VA (vào thẳng, chuông vào học + lời chào riêng) hay Đảo (camera lượn chào quanh đảo).
+  const start = await chooseStart({ world, school });
 
   // Chạm vào Kỳ lân của mình: cảm xúc ngẫu nhiên + câu nói về 5 giá trị.
   const TAP_EMOTES = ['wave', 'happy', 'cool', 'think', 'cheer'];
@@ -253,6 +254,8 @@ async function boot() {
     say(pick(MASCOT_LINES));
   });
 
+  // Lời chào trên đảo (vào trường thì đã có chuông vào học + lời chào riêng).
+  if (start !== 'island') return;
   setTimeout(() => {
     mascot.emote('wave');
     const name = getState().profile.displayName;

@@ -46,8 +46,13 @@ const SUN_OFFSET = { x: 5, y: 10, z: 6 };
  * @returns {{ update: (delta: number, elapsed: number) => void, isMoving: () => boolean,
  *   teleport: (x: number, z: number) => void, teleportNear: (x: number, z: number) => void,
  *   setRideSpeed: (speed: number) => void, setSpeedScale: (k: number) => void, speed: () => number,
- *   setFrozen: (on: boolean) => void }}
+ *   setFrozen: (on: boolean) => void, addWalked: (dist: number) => void,
+ *   setQuestionGate: (gate: (() => boolean) | null) => void,
+ *   setPickupArea: (area: import('../scene/pickups.js').PickupArea | null) => void }}
  *   `setFrozen(true)`: tạm bỏ qua phím / cần điều khiển (vd đang chuyển cảnh trong Trường VA).
+ *   `addWalked`: cộng quãng Kỳ lân tự đi (vd đi tới cửa trong Trường VA) như khi người chơi tự chạy — tính km, câu hỏi.
+ *   `setQuestionGate`: câu hỏi dọc đường chỉ hiện khi hàm này trả về true (vd trong trường: đứng yên ngắm xong một nơi).
+ *   `setPickupArea`: xu & hộp quà rơi trong vùng này thay cho khắp đảo (null = về đảo).
  */
 export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMilestones }) {
   const movement = createMovement(mascot, island, world.camera);
@@ -62,6 +67,10 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
   let flushing = null;
   let moving = false;
   let frozen = false;
+  /** Khung hình trước Kỳ lân có tự đi (addWalked) — vẫn tính là đang di chuyển (người khác thấy bước đi). */
+  let walkedByScript = false;
+  /** @type {(() => boolean) | null} */
+  let questionGate = null;
 
   const syncStations = () => island.stations.forEach((s) => island.setStationDone(s.id, isStationDone(s.id)));
   syncStations();
@@ -79,6 +88,13 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
       .catch(() => {})
       .finally(() => (flushing = null));
     return flushing;
+  }
+
+  /** Cộng quãng vừa đi (tự chạy hay Kỳ lân tự đi): tính km, đếm tới câu hỏi kế tiếp, lưu theo đợt. */
+  function countDistance(dist) {
+    unsavedDistance += dist;
+    sinceQuestion += dist;
+    if (unsavedDistance >= SAVE_DISTANCE_EVERY_M && !flushing) flushDistance();
   }
 
   initControls({
@@ -176,7 +192,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     if (!question?.ticketId) return;
     ask({
       title: '❓ Câu hỏi dọc đường',
-      intro: `Bạn đã chạy thêm ${EXPLORE.QUESTION_EVERY_M} m! Trả lời nhanh để nhận thưởng nhé.`,
+      intro: `Bạn đã đi thêm ${EXPLORE.QUESTION_EVERY_M} m! Trả lời nhanh để nhận thưởng nhé.`,
       question,
       onResult: (res) => {
         if (res.reward?.rankUp) onRankUp(res.reward);
@@ -270,22 +286,22 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     const busy = isSheetOpen() || isDialogOpen();
     setControlsEnabled(!busy);
 
-    const moved = movement.update(delta, frozen ? IDLE_INPUT : readInput());
+    const moved = movement.update(delta, frozen ? IDLE_INPUT : readInput(), !frozen);
     world.follow(player);
     sun.position.set(player.x + SUN_OFFSET.x, player.y + SUN_OFFSET.y, player.z + SUN_OFFSET.z);
     sun.target.position.copy(player);
 
-    moving = moved > 0.001;
-    if (moved > 0) {
-      unsavedDistance += moved;
-      sinceQuestion += moved;
-      if (unsavedDistance >= SAVE_DISTANCE_EVERY_M && !flushing) flushDistance();
-    }
+    moving = moved > 0.001 || walkedByScript;
+    walkedByScript = false;
+    if (moved > 0) countDistance(moved);
 
-    if (!busy && !requesting) {
+    // Đang chuyển cảnh (frozen) thì chưa hỏi; nơi gọi có thể hoãn thêm (setQuestionGate).
+    if (!busy && !requesting && !frozen) {
       if (sinceQuestion >= EXPLORE.QUESTION_EVERY_M) {
-        sinceQuestion = 0;
-        askRunQuestion();
+        if (!questionGate || questionGate()) {
+          sinceQuestion = 0;
+          askRunQuestion();
+        }
       } else {
         checkStations();
       }
@@ -324,7 +340,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
 
   if (coinPickupsLeft() <= 0) coinLimitNotified = true;
   // Chỉ khi chạy `npm run dev`: hỗ trợ kiểm thử tự động (không có trong bản build).
-  if (import.meta.env.DEV) window.__klt = { player, island, pickups, world, fx, teleport: movement.teleport };
+  if (import.meta.env.DEV) window.__klt = { player, mascot, island, pickups, world, fx, teleport: movement.teleport };
   window.addEventListener('pagehide', () => flushDistance());
   /** Dịch chuyển Kỳ lân tới cạnh một vị trí (vd tới chỗ bạn bè). */
   function teleportNear(x, z) {
@@ -338,6 +354,14 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     world.follow(player);
   }
 
+  /** Kỳ lân tự đi được `dist` (đơn vị như khi tự chạy) — vd đi tới cửa, bước vào phòng trong Trường VA. */
+  function addWalked(dist) {
+    if (!(dist > 0)) return;
+    walkedByScript = true;
+    moving = true;
+    countDistance(dist);
+  }
+
   return {
     update,
     isMoving: () => moving,
@@ -347,5 +371,8 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     setSpeedScale: movement.setSpeedScale,
     speed: movement.speed,
     setFrozen: (on) => (frozen = on),
+    addWalked,
+    setQuestionGate: (gate) => (questionGate = gate),
+    setPickupArea: (area) => pickups.setArea(area),
   };
 }

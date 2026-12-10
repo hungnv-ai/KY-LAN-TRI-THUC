@@ -1058,6 +1058,346 @@ button {
   outline: none;
 }
 
+/* ── Chọn nơi Kỳ lân đi (vào game): Trường VA / Đảo ───────────────────── */
+.dest-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  padding: 16px;
+  overflow-y: auto;
+  background: linear-gradient(160deg, rgba(154, 0, 54, 0.9), rgba(92, 0, 32, 0.94));
+  animation: dest-fade-in 0.3s ease both;
+  transition: opacity 0.3s ease;
+}
+
+.dest-screen.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dest-card {
+  display: grid;
+  gap: 16px;
+  width: min(720px, 100%);
+  /* margin tự động: căn giữa khi đủ chỗ, màn thấp thì cuộn được từ trên xuống (không mất phần đầu) */
+  margin: auto;
+  padding: 22px 22px 18px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.dest-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dest-mascot {
+  flex: none;
+  width: auto;
+  height: 64px;
+  object-fit: contain;
+}
+
+.dest-hello {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tri-thuc);
+}
+
+.dest-title {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.dest-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.dest-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  text-align: left;
+  color: var(--ink);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  animation: dest-card-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.dest-option + .dest-option {
+  animation-delay: 0.08s;
+}
+
+.dest-option.is-last {
+  border-color: var(--accent);
+}
+
+.dest-option:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.dest-option.is-chosen {
+  transform: scale(0.97);
+  border-color: var(--accent);
+}
+
+@media (hover: hover) {
+  .dest-option:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent);
+    box-shadow: 0 12px 26px rgba(46, 32, 23, 0.18);
+  }
+}
+
+.dest-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--cream), #eadfcb);
+}
+
+.dest-photo-icon {
+  font-size: 56px;
+}
+
+.dest-photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dest-tag {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.dest-last {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(46, 32, 23, 0.25);
+}
+
+.dest-body {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px 14px;
+}
+
+.dest-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.dest-text {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.dest-meta {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.dest-text + .dest-meta {
+  margin-top: 4px;
+}
+
+.dest-note {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cream);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink);
+}
+
+.dest-hint {
+  margin-top: -6px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+@keyframes dest-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dest-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Điện thoại dựng đứng: hai thẻ xếp chồng, ảnh bên trái */
+@media (max-width: 640px) {
+  .dest-screen {
+    padding: 12px;
+  }
+
+  .dest-card {
+    gap: 12px;
+    padding: 16px 14px 14px;
+    border-radius: 20px;
+  }
+
+  .dest-mascot {
+    height: 52px;
+  }
+
+  .dest-title {
+    font-size: 21px;
+  }
+
+  .dest-options {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .dest-option {
+    flex-direction: row;
+  }
+
+  .dest-photo {
+    flex: none;
+    width: 36%;
+    aspect-ratio: auto;
+    min-height: 124px;
+  }
+
+  .dest-photo-icon {
+    font-size: 40px;
+  }
+
+  .dest-tag {
+    display: none;
+  }
+
+  .dest-last {
+    top: 6px;
+    right: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .dest-body {
+    align-content: center;
+    padding: 10px 12px;
+  }
+
+  .dest-name {
+    padding-right: 64px; /* chừa chỗ nhãn "Lần trước" */
+    font-size: 16px;
+  }
+
+  .dest-text {
+    font-size: 13px;
+  }
+
+  .dest-meta {
+    font-size: 12px;
+  }
+
+  .dest-note {
+    font-size: 13px;
+  }
+}
+
+/* Màn thấp (điện thoại nằm ngang): ảnh dẹt lại, bỏ dòng mô tả cho vừa một màn */
+@media (max-height: 560px) and (min-width: 641px) {
+  .dest-screen {
+    padding: 10px 16px;
+  }
+
+  .dest-card {
+    gap: 8px;
+    padding: 12px 16px 10px;
+    border-radius: 20px;
+  }
+
+  .dest-mascot {
+    height: 40px;
+  }
+
+  .dest-hello {
+    font-size: 12px;
+  }
+
+  .dest-title {
+    font-size: 19px;
+  }
+
+  .dest-options {
+    gap: 10px;
+  }
+
+  .dest-photo {
+    aspect-ratio: 16 / 5;
+  }
+
+  .dest-body {
+    gap: 2px;
+    padding: 8px 12px 10px;
+  }
+
+  .dest-name {
+    font-size: 16px;
+  }
+
+  .dest-text,
+  .dest-hint {
+    display: none;
+  }
+
+  .dest-note {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dest-screen,
+  .dest-option {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* ── Hôm nay (điểm danh + nhiệm vụ) ─────────────────────────────────── */
 .today {
   display: grid;
