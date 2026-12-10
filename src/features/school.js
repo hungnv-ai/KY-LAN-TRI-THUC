@@ -34,6 +34,7 @@ import {
 } from '../scene/schoolLayout.js';
 import { DEFAULT_FOV } from '../scene/world.js';
 import { isDialogOpen, say, showToast } from '../ui/feedback.js';
+import { hudRects } from '../ui/hudRects.js';
 import { hideInteract, showInteract } from '../ui/interactPrompt.js';
 import { addQuickAction } from '../ui/quickActions.js';
 import { createSchoolPill, openSchoolMap, openSchoolNotebook, setSchoolVeil } from '../ui/schoolView.js';
@@ -431,7 +432,15 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
   const player = mascot.object.position;
   // Mức ảnh nét nhất: máy khoẻ tải 2048 px/mặt, máy yếu 1024 px, bật "tiết kiệm dữ liệu" thì chỉ ảnh mờ.
   const sharpLevel = () => (navigator.connection?.saveData ? 3 : quality.level() <= 1 ? 1 : 2);
-  const stage = createSchool(scene, { renderer: world.renderer, onTap: world.onTap, sharpLevel, lookFov: world.lookFov, nameTags });
+  // Huy hiệu mũi tên né các nút / bảng nổi (cột nút bên phải, bản đồ nhỏ, thanh trên / dưới…) — luôn đọc được, bấm được.
+  const stage = createSchool(scene, {
+    renderer: world.renderer,
+    onTap: world.onTap,
+    sharpLevel,
+    lookFov: world.lookFov,
+    nameTags,
+    hudRects,
+  });
   island.addRegion(stage.region);
   stage.onArrowTap((link) => go(link));
 

@@ -105,8 +105,10 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   camera nhìn tiếp về phía trước, Kỳ lân bước ra từ sau lưng người xem. Camera tự quay êm theo Kỳ lân, nhìn hơi về phía
   trước trên đường đi (đi sát camera thì Kỳ lân bước chậm lại); mũi tên đứng thẳng, chữ rõ (⬆️ lên / ⬇️ xuống lầu,
   🚶 sang khu khác — thêm dòng nhỏ màu đỏ "Lên Tầng 2" / tên khu phía trên tên nơi tới để nhãn không quá dài; hai
-  mũi tên của tour đặt quá sát nhau thì nhãn tự xếp chồng lên nhau, nhìn hướng nào cũng không đè chữ),
-  Kỳ lân đứng chỗ không che mũi tên (tính theo bề ngang nhãn trên màn hình).
+  mũi tên của tour đặt quá sát nhau thì nhãn tự xếp chồng lên nhau, nhìn hướng nào cũng không đè chữ; nhãn nằm dưới
+  nút / bảng nổi của giao diện — cột nút tròn, bản đồ nhỏ, thanh trên / dưới, cần điều khiển — thì tự trượt ra chỗ trống
+  gần nhất, cả chồng nhãn trượt cùng nhau, luôn đọc được và bấm được), Kỳ lân đứng chỗ không che mũi tên (tính theo bề
+  ngang nhãn trên màn hình).
   Vào trường có chuông "reng reng"; lần đầu đứng lại ở mỗi nơi, Kỳ lân giới thiệu nơi đó như một bạn học sinh dẫn
   bạn mới đi tham quan (lời trong `SCHOOL_GUIDE`).
   "Vùng Đất" ở đây là **đi hết trường**: đứng ở một nơi ~1 giây là ghi vào 📒 Sổ tay trường (album ảnh, 79 nơi —

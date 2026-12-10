@@ -94,7 +94,9 @@ src/
                       #   (+ addRegion: vùng ngoài đảo như Trường VA tự lo độ cao & va chạm)
     schoolLayout.js   # Trường VA giữa biển: mỗi điểm chụp một ô riêng (spotOrigin, spotIndexAt), hướng yaw ↔ toạ độ,
                       #   sàn trống (freeRadius, freeScale), chỗ đứng không che mũi tên (restPoint, badgePitch), xếp chồng
-                      #   huy hiệu mũi tên quá sát nhau (stackBadges), lối ra (exitPoint), kế hoạch bước qua cửa
+                      #   huy hiệu mũi tên quá sát nhau (stackBadges), né nút / bảng nổi của giao diện theo cụm xếp chồng
+                      #   (stackGroups + dodgeGroups: dịch tới chỗ trống gần nhất, không đè nhau; cụm quá rộng thì né từng
+                      #   huy hiệu), lối ra (exitPoint), kế hoạch bước qua cửa
                       #   (arrivalPlan: nhìn lại cửa / đi tiếp, cầu thang STAIR_RISE · STAIR_RUN), nhãn mũi tên (linkLabel:
                       #   ⬆️ lên / ⬇️ xuống lầu, 🚶 sang khu khác + dòng nhỏ "Lên Tầng 2" / tên khu), đường dẫn ảnh tour
                       #   (tileUrl, thumbUrl, mapImageUrl), chỗ rơi xu / hộp quà trên sàn trống, tránh lối ra (pickupPoint)
@@ -104,7 +106,8 @@ src/
     school.js         # sân khấu Trường VA: ảnh 360° của điểm đang đứng (+ điểm sắp tới: fadeIn → swap → fadeOut khi qua cửa),
                       #   mũi tên trên sàn + huy hiệu đứng thẳng cỡ cố định (bấm được, nhãn nơi tới — lên / xuống lầu hay
                       #   sang khu khác thì hai dòng; quá sát nhau thì tự xếp chồng theo chỗ thật trên màn hình mỗi khung
-                      #   hình; arrows: bề ngang & độ cao huy hiệu trên màn hình để Kỳ lân đứng không che), bóng Kỳ lân,
+                      #   hình; nằm dưới nút / bảng nổi của giao diện (hudRects) thì trượt ra chỗ trống — luôn đọc được, bấm
+                      #   được; arrows: bề ngang & độ cao huy hiệu trên màn hình để Kỳ lân đứng không che), bóng Kỳ lân,
                       #   bảng tên lướt qua dưới huy hiệu thì mờ đi cho nhãn đọc rõ (nameTags),
                       #   chỉ cho đi trên sàn trống (region cho island.addRegion; setFreeWalk khi Kỳ lân tự đi)
     nature.js         # cây cối (InstancedMesh: tán tròn, thông, anh đào, lá vàng, dừa), bụi, đá, nấm, cỏ cao + điểm nhấn:
@@ -157,6 +160,9 @@ src/
     minimap.js        # bản đồ nhỏ góc phải: đảo, đường, Vùng Đất, bạn bè, vị trí & hướng của mình
                       #   (trong trường: ảnh sơ đồ tầng thật + các điểm + hướng đang nhìn)
     badgeTip.js       # chú thích nhỏ cạnh con trỏ (tên mốc khi rê vào huy hiệu bảng tên)
+    hudRects.js       # khung các nút / bảng nổi đang hiện (thẻ hạng, hàng viên, thanh khám phá, bản đồ nhỏ, cột nút tròn,
+                      #   thanh điều hướng, cần điều khiển, nút hành động) — đo lại 4 lần / giây (bỏ qua lúc nảy / bật ra,
+                      #   phủ cả tầm nhấp nhô); huy hiệu mũi tên Trường VA né
     interactPrompt.js # nút hành động nổi ("🥕 Cho thỏ ăn", "⛏️ Đào kho báu", phím E) — nhiều nguồn, ưu tiên theo priority
                       #   (điện thoại: nằm giữa cần điều khiển và cột nút nhanh, không đè chỗ chạm)
     maintenanceView.js # màn hình "Đang bảo trì" (Kỳ lân ló đầu + lời nhắn của quản trị)
