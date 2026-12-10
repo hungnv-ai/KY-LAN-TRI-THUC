@@ -286,7 +286,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     const busy = isSheetOpen() || isDialogOpen();
     setControlsEnabled(!busy);
 
-    const moved = movement.update(delta, frozen ? IDLE_INPUT : readInput());
+    const moved = movement.update(delta, frozen ? IDLE_INPUT : readInput(), !frozen);
     world.follow(player);
     sun.position.set(player.x + SUN_OFFSET.x, player.y + SUN_OFFSET.y, player.z + SUN_OFFSET.z);
     sun.target.position.copy(player);
@@ -340,7 +340,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
 
   if (coinPickupsLeft() <= 0) coinLimitNotified = true;
   // Chỉ khi chạy `npm run dev`: hỗ trợ kiểm thử tự động (không có trong bản build).
-  if (import.meta.env.DEV) window.__klt = { player, island, pickups, world, fx, teleport: movement.teleport };
+  if (import.meta.env.DEV) window.__klt = { player, mascot, island, pickups, world, fx, teleport: movement.teleport };
   window.addEventListener('pagehide', () => flushDistance());
   /** Dịch chuyển Kỳ lân tới cạnh một vị trí (vd tới chỗ bạn bè). */
   function teleportNear(x, z) {

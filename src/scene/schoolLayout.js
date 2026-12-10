@@ -104,12 +104,13 @@ const LOOK_BACK_SPREAD = 50;
  */
 const ENTRY_BEHIND_M = 0.4;
 /**
- * Chỗ rơi xu / hộp quà: cách camera PICKUP_MIN_M…PICKUP_MAX_M (gần quá thì nằm ngay dưới chân máy chụp, khó thấy; xa quá
- * thì bé xíu), lùi vào trong mép sàn trống PICKUP_EDGE_M (Kỳ lân với tới được), cách vật khác ít nhất PICKUP_GAP_M;
- * thử tối đa PICKUP_TRIES chỗ ngẫu nhiên.
+ * Chỗ rơi xu / hộp quà: cách camera PICKUP_MIN_M…PICKUP_MAX_M — không gần camera hơn chỗ Kỳ lân thường đứng (gần quá
+ * thì xu nằm sát mép dưới màn hình, to và bị cắt; xa quá thì bé xíu), lùi vào trong mép sàn trống PICKUP_EDGE_M (Kỳ lân
+ * với tới được), cách vật khác ít nhất PICKUP_GAP_M; thử tối đa PICKUP_TRIES chỗ ngẫu nhiên. Nơi chật (sàn trống chỉ là
+ * lối đi ra cửa) thì ít xu hoặc không có.
  */
-const PICKUP_MIN_M = 1.1;
-const PICKUP_MAX_M = 4;
+const PICKUP_MIN_M = 1.6;
+const PICKUP_MAX_M = 4.5;
 const PICKUP_EDGE_M = 0.3;
 const PICKUP_GAP_M = 0.8;
 const PICKUP_TRIES = 40;

@@ -19,9 +19,10 @@ const ISLAND_ACCENT = '#1750B5';
  * Vào game: chọn Kỳ lân tham quan Trường VA (ảnh 360° thật — vào thẳng nơi đứng lần trước) hay khám phá Đảo Kỳ Lân
  * (camera lượn chào quanh đảo). Hai nơi dùng chung XP, Xu, km, hạng; đổi nơi lúc nào cũng được bằng nút 🏫 / 🏝️.
  *
- * @param {{ world: object, school: { enter: () => Promise<void>,
+ * @param {{ world: object, school: { enter: () => Promise<void>, inSchool: () => boolean,
  *   progress: () => { visited: number, total: number, resume: { name: string, place: string, start: boolean } } } }} deps
- * @returns {Promise<'school' | 'island'>} nơi đã chọn (đã tới nơi: vào trường xong / màn chào đảo xong)
+ * @returns {Promise<'school' | 'island'>} nơi Kỳ lân đang ở khi xong (vào trường xong / màn chào đảo xong; chọn
+ *   Trường mà không tải được ảnh 360° thì là 'island')
  */
 export async function chooseStart({ world, school }) {
   const saved = loadJSON(STORE_KEY);
@@ -60,11 +61,12 @@ export async function chooseStart({ world, school }) {
   });
   saveJSON(STORE_KEY, choice);
   sfx.click();
-  if (choice === 'school') {
-    setIntroMode(false);
-    await school.enter();
-  } else {
+  if (choice !== 'school') {
     await playIntro({ world });
+    return 'island';
   }
-  return choice;
+  setIntroMode(false);
+  await school.enter();
+  // Không tải được ảnh 360° → trường đã báo lỗi và đưa Kỳ lân về đảo: coi như vào đảo (có lời chào của đảo).
+  return school.inSchool() ? 'school' : 'island';
 }

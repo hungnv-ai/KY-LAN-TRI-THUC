@@ -38,7 +38,8 @@ docs/mascot-reference/ # ẢNH MẪU mascot chuẩn + bảng sticker → cảm x
 index.html            # game: canvas + HUD + thanh điều hướng + bảng trượt + toast + loading
 admin.html            # trang quản trị (/admin) cho giáo viên, BGH, quản trị
 vercel.json           # cache, header bảo mật, cleanUrls, chuyển tiếp /vr360/ → tour ảnh 360° của trường (vite.config.js: như vậy khi chạy thử)
-public/               # icon, manifest.webmanifest + sw.js (PWA), og-image, maintenance-kylan.webp (ảnh bảo trì)
+public/               # icon, manifest.webmanifest + sw.js (PWA), og-image, maintenance-kylan.webp (ảnh bảo trì),
+                      #   dest-school.webp / dest-island.webp (ảnh thẻ màn chọn nơi đi)
 supabase/
   sql/01..10_*.sql    # máy chủ: 01 bảng, 02 hàm phụ, 03 RPC người chơi, 04 xã hội, 05 nhân viên,
                       #   06 quyền (luôn chạy cuối), 07 đổi quà, 08 thú cưng, 09 sự kiện, 10 Rung Chuông Vàng,
@@ -96,7 +97,8 @@ src/
                       #   huy hiệu mũi tên quá sát nhau (stackBadges), lối ra (exitPoint), kế hoạch bước qua cửa
                       #   (arrivalPlan: nhìn lại cửa / đi tiếp, cầu thang STAIR_RISE · STAIR_RUN), nhãn mũi tên (linkLabel:
                       #   ⬆️ lên / ⬇️ xuống lầu, 🚶 sang khu khác + dòng nhỏ "Lên Tầng 2" / tên khu), đường dẫn ảnh tour
-                      #   (tileUrl, thumbUrl, mapImageUrl) — logic thuần
+                      #   (tileUrl, thumbUrl, mapImageUrl), chỗ rơi xu / hộp quà trên sàn trống, tránh lối ra (pickupPoint)
+                      #   — logic thuần
     panorama.js       # ảnh 360° dạng hộp 6 mặt ghép mảnh (định dạng 3DVista): mờ → nét theo mức, chỉ tải mảnh đang nhìn thấy,
                       #   hàng đợi ưu tiên, giới hạn số mảnh nét (bộ nhớ), hoà ảnh khi chuyển điểm
     school.js         # sân khấu Trường VA: ảnh 360° của điểm đang đứng (+ điểm sắp tới: fadeIn → swap → fadeOut khi qua cửa),
@@ -110,8 +112,10 @@ src/
     wildlife.js       # động vật: bướm, thỏ & hươu (chạy trốn khi chạy nhanh tới gần; đi chậm thì cho ăn được), vịt, cua
     mounts.js         # thú cưỡi gắn dưới chân Kỳ lân: ván trượt VA, mây thần (dùng chung geometry)
     treasure.js       # kho báu ẩn: chọn chỗ giấu theo ngày (treasureSpot) + rương lấp lánh nửa vùi
-    movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt, setSpeedScale (đi chậm trong trường)
-    pickups.js        # xu vàng rơi & hộp quà bất ngờ (hiển thị + phát hiện nhặt)
+    movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt, setSpeedScale (đi chậm trong trường);
+                      #   update(…, steer = false) khi nơi khác đang tự điều khiển Kỳ lân (không giành hướng mặt)
+    pickups.js        # xu vàng rơi & hộp quà bất ngờ (hiển thị + phát hiện nhặt); setArea: rơi trong vùng riêng (nơi đang
+                      #   đứng trong Trường VA: vài xu, cột sáng thấp), null = khắp đảo
     mascot.js         # Kỳ lân VA: lắp ráp thân/đầu, nét mặt, tư thế, emote(), setMood(),
                       #   setVariant('male'|'female'), setCustomModel(glb) (model 3D tải lên + animation đứng/đi/chạy/cảm xúc,
                       #   thiếu animation → tự nhún nhảy)
@@ -156,9 +160,11 @@ src/
     interactPrompt.js # nút hành động nổi ("🥕 Cho thỏ ăn", "⛏️ Đào kho báu", phím E) — nhiều nguồn, ưu tiên theo priority
                       #   (điện thoại: nằm giữa cần điều khiển và cột nút nhanh, không đè chỗ chạm)
     maintenanceView.js # màn hình "Đang bảo trì" (Kỳ lân ló đầu + lời nhắn của quản trị)
+    destinationView.js # màn chọn nơi đi khi vào game: thẻ 🏫 Trường VA / 🏝️ Đảo (ảnh, tiến độ, "Lần trước")
     quizView.js / wardrobeView.js (+ tab 🦄 Nhân vật) / ranksView.js / todayView.js / quickQuestionView.js
   features/           # điều phối 1 tính năng lớn: nối scene + game + ui (không chứa luật thưởng)
     session.js        # khởi động: ngoại tuyến hay đăng nhập + hồ sơ (+ chặn khi bảo trì)
+    destination.js    # vào game: chọn Tham quan Trường VA hay Khám phá Đảo (nhớ lần trước) → vào trường / màn chào lượn đảo
     maintenance.js    # đang chơi mà quản trị bật bảo trì → hiện màn hình bảo trì; tắt → tự tải lại
     rewards.js        # hiệu ứng nhận thưởng, lên hạng
     milestones.js     # mốc quãng đường: bấm ô 🏃 xem mốc, ăn mừng khi vừa qua mốc
@@ -173,9 +179,11 @@ src/
                       #   → bước vào nơi mới (vào phòng / cầu thang: camera nhìn lại cửa; hành lang: bước ra từ sau lưng người
                       #   xem), camera lò xo êm (≤ 90°/giây); đứng ~1 giây → lời giới thiệu + visit_school_room;
                       #   chỉ thấy người cùng điểm; mở Sổ tay / bản đồ thì khung hình dịch (setPanelFocus) cho bảng bên khỏi
-                      #   che Kỳ lân
+                      #   che Kỳ lân; thưởng như trên đảo: quãng tự đi tính km (explore.addWalked), câu hỏi dọc đường chờ
+                      #   đứng lại (setQuestionGate), xu & hộp quà rơi ở nơi đang đứng (placePickups → setPickupArea)
     mounts.js         # nút 🛹: đi bộ → ván trượt → mây thần (mở khoá theo km), tốc độ cưỡi, gửi cho người khác thấy
-    explore.js        # Khám phá Vùng Đất: chạy, câu hỏi mỗi 100 m, cột Vùng Đất, xu, hộp quà
+    explore.js        # Khám phá Vùng Đất: chạy, câu hỏi mỗi 100 m, cột Vùng Đất, xu, hộp quà (dùng chung với Trường VA:
+                      #   addWalked, setQuestionGate, setPickupArea)
     social.js         # nhiều người chơi trên đảo + chạm vào Kỳ lân người khác + thiệp sự kiện
     expressions.js    # sticker + chụp ảnh nhóm
     giftShop.js       # đổi Xu lấy quà hiện vật
@@ -183,7 +191,7 @@ src/
     events.js         # sự kiện theo mùa: trang trí + nút sự kiện
     goldenBell.js     # Rung Chuông Vàng: lịch trận, điều khiển bảng thi theo đồng hồ máy chủ
     overview.js       # 🔭 Toàn cảnh đảo (camera bay lên cao / bay về); trong Trường VA: mở bản đồ tầng
-    intro.js          # màn chào: camera lượn quanh đảo (mỗi lần vào game, chạm để bỏ qua)
+    intro.js          # màn chào: camera lượn quanh đảo (vào game chọn Đảo, chạm để bỏ qua)
     zoneGrowth.js     # Vùng Đất lớn lên theo XP tháng của Nhà (house_standings, ZONE_GROWTH)
   admin/              # trang quản trị (chỉ chạy trực tuyến)
     main.js           # đăng nhập, khung sidebar, điều hướng theo #hash, nhận quyền admin đầu tiên

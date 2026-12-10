@@ -1288,6 +1288,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
         lookBack: move?.plan.lookBack ?? null,
         links: links.map((l) => l.to),
         visited: [...visited],
+        dwell,
       }),
     };
   }

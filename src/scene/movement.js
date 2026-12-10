@@ -20,10 +20,11 @@ const UP = new THREE.Vector3(0, 1, 0);
  * @param {{ object: THREE.Object3D, setLocomotion: (s: number) => void }} mascot
  * @param {{ groundHeight: (x: number, z: number) => number, resolve: (p: THREE.Vector3, r: number) => void }} island
  * @param {THREE.Camera} camera
- * @returns {{ update: (delta: number, input: { x: number, y: number, run: boolean }) => number,
+ * @returns {{ update: (delta: number, input: { x: number, y: number, run: boolean }, steer?: boolean) => number,
  *   teleport: (x: number, z: number) => void, faceCamera: () => void, setRideSpeed: (speed: number) => void,
  *   setSpeedScale: (k: number) => void, speed: () => number }}
- *   `update` trả về số mét đã đi trong frame; `faceCamera` quay mặt Kỳ lân về phía người chơi.
+ *   `update` trả về số mét đã đi trong frame; `steer: false` — nơi khác đang tự điều khiển Kỳ lân (vd Kỳ lân tự đi trong
+ *   Trường VA): không xoay mặt, bỏ yêu cầu quay về camera. `faceCamera` quay mặt Kỳ lân về phía người chơi.
  */
 export function createMovement(mascot, island, camera) {
   const position = mascot.object.position;
@@ -33,7 +34,7 @@ export function createMovement(mascot, island, camera) {
   let faceYaw = null; // hướng cần quay khi đứng yên (ví dụ quay mặt về camera)
   position.y = island.groundHeight(position.x, position.z);
 
-  function update(delta, input) {
+  function update(delta, input, steer = true) {
     // Hướng camera chiếu xuống mặt đất.
     camera.getWorldDirection(tmpForward);
     tmpForward.y = 0;
@@ -59,9 +60,12 @@ export function createMovement(mascot, island, camera) {
     const moved = Math.hypot(position.x - before.x, position.z - before.z);
     const currentSpeed = delta > 0 ? moved / delta : 0;
 
-    // Xoay mặt theo hướng chạy (hoặc về camera khi được yêu cầu và đang đứng yên).
+    // Xoay mặt theo hướng chạy (hoặc về camera khi được yêu cầu và đang đứng yên). Nơi khác đang tự điều khiển Kỳ lân
+    // (steer = false) thì không xoay — không "giành" hướng mặt với nơi đó.
     let targetYaw = null;
-    if (currentSpeed > 0.3) {
+    if (!steer) {
+      faceYaw = null;
+    } else if (currentSpeed > 0.3) {
       targetYaw = Math.atan2(velocity.x, velocity.z);
       faceYaw = null;
     } else if (faceYaw !== null) {

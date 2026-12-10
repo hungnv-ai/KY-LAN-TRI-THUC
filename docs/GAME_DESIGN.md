@@ -93,7 +93,9 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   Bản đồ nhỏ khoanh vùng gợi ý 💎; lại gần ~7 m thì rương lấp lánh hiện ra; đứng sát → "⛏️ Đào kho báu".
   Cần chạy ≥ 150 m trong ngày; thưởng +15 XP +30 Xu, 25% có thêm một trang phục chưa có; mỗi người 1 lần/ngày.
 - **Kỳ lân đi học — Trường VA** (`SCHOOL`, ẢNH 360° THẬT của tour VR360 vr360.vaschools.edu.vn, dữ liệu
-  `src/data/school.js`): nút 🏫 đưa Kỳ lân vào trường (đảo Kỳ Lân giữ nguyên; 🏝️ hoặc 🏠 để về). Mỗi nơi là một
+  `src/data/school.js`): mỗi lần vào game có màn chọn **🏫 Tham quan Trường VA** hay **🏝️ Khám phá Đảo Kỳ Lân**
+  (nhớ lựa chọn lần trước; thẻ Trường ghi số nơi đã ghé và nơi sẽ tiếp tục; chọn Đảo thì camera lượn chào quanh đảo
+  như cũ). Đang chơi vẫn đổi được: nút 🏫 đưa Kỳ lân vào trường (đảo Kỳ Lân giữ nguyên; 🏝️ hoặc 🏠 để về). Mỗi nơi là một
   ảnh 360° chụp thật — 91 điểm trên 14 sơ đồ tầng thật của Khu 1–4 (cổng & đón tiếp, thư viện & tham vấn, Tiểu học,
   Mầm non, STEM & thí nghiệm, nhà học 6 tầng, nghệ thuật & đa năng, hồ bơi, hội trường & EBR). Kéo màn hình để nhìn
   quanh; Kỳ lân đứng trước mặt, chỉ đi trên sàn trống của ảnh (không đứng lên bàn ghế). Bấm mũi tên (hoặc nút nổi /
@@ -113,6 +115,12 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   sơ đồ tầng thật + hướng đang nhìn; 🔭 mở bản đồ tầng (bấm nơi đã ghé để tới nhanh). Chỉ thấy Kỳ lân của người
   đang đứng cùng điểm; "Tới chỗ bạn" đưa tới đúng điểm của bạn. Ảnh tải qua `/vr360/` (Vercel chuyển tiếp) vì trang
   tour chưa bật CORS; mỗi lần xem một nơi tốn khoảng 1–1,5 MB (máy bật "tiết kiệm dữ liệu" chỉ tải ảnh mờ).
+  **Thưởng như trên đảo** (XP, Xu, km, hạng dùng chung — đi đâu cũng lên hạng): quãng Kỳ lân đi trong trường (tự đi theo
+  mũi tên hay tự điều khiển) cộng vào km và mốc quãng đường; đủ 100 m có câu hỏi dọc đường — chờ Kỳ lân đứng lại ở một
+  nơi ~3,5 giây (nghe giới thiệu xong) mới hỏi, không hỏi giữa lúc đang đi. Mỗi nơi có tối đa 3 xu vàng trên sàn trống
+  (không gần camera hơn chỗ Kỳ lân đứng, không ở lối ra, không chắn đường bước vào; nơi chật ít xu hơn; sang nơi mới có xu
+  mới); hộp quà bất ngờ cũng rơi ngay nơi đang đứng (cột sáng thấp dưới trần) và đi theo Kỳ lân sang nơi mới (nơi quá
+  chật thì tạm ẩn). Giới hạn mỗi ngày dùng chung với đảo (40 xu, 5 hộp quà, 6 câu có thưởng).
 
 ## Tính năng mở rộng (đã làm, theo lựa chọn của người dùng)
 
