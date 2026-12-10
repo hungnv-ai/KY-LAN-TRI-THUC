@@ -82,7 +82,8 @@ src/
     multiplayer.js    # cùng đảo: Realtime presence/broadcast (hoặc BroadcastChannel khi ngoại tuyến)
   audio/sfx.js        # âm thanh tổng hợp bằng Web Audio (không file âm thanh: bước chân, chuông trường…), nút tắt tiếng
   scene/              # Three.js
-    world.js          # renderer, camera, OrbitControls, chạm vào object, lệch khung khi mở bảng,
+    world.js          # renderer, camera, OrbitControls, chạm vào object (chọn vật đang thấy trên cùng, bỏ qua vật ẩn),
+                      #   lệch khung khi mở bảng,
                       #   chế độ nhìn quanh ảnh 360° (setLookAround: kéo để xoay, cuộn / chụm 2 ngón để phóng to;
                       #   setLookAutoZoom: phóng tự động khi Kỳ lân đi xa; lookFov: góc nhìn chưa kể phóng tự động)
     lights.js         # ánh sáng + environment map
@@ -91,8 +92,8 @@ src/
     island.js         # hòn đảo: quảng trường, 5 đường đi + đường vòng, 5 Vùng Đất (cột + cảnh), bãi cát, va chạm, độ cao
                       #   (+ addRegion: vùng ngoài đảo như Trường VA tự lo độ cao & va chạm)
     schoolLayout.js   # Trường VA giữa biển: mỗi điểm chụp một ô riêng (spotOrigin, spotIndexAt), hướng yaw ↔ toạ độ,
-                      #   sàn trống (freeRadius, freeScale), chỗ đứng không che mũi tên (restPoint, badgePitch), lối ra
-                      #   (exitPoint), kế hoạch bước qua cửa
+                      #   sàn trống (freeRadius, freeScale), chỗ đứng không che mũi tên (restPoint, badgePitch), xếp chồng
+                      #   huy hiệu mũi tên quá sát nhau (stackBadges), lối ra (exitPoint), kế hoạch bước qua cửa
                       #   (arrivalPlan: nhìn lại cửa / đi tiếp, cầu thang STAIR_RISE · STAIR_RUN), nhãn mũi tên (linkLabel:
                       #   ⬆️ lên / ⬇️ xuống lầu, 🚶 sang khu khác + dòng nhỏ "Lên Tầng 2" / tên khu), đường dẫn ảnh tour
                       #   (tileUrl, thumbUrl, mapImageUrl) — logic thuần
@@ -100,8 +101,8 @@ src/
                       #   hàng đợi ưu tiên, giới hạn số mảnh nét (bộ nhớ), hoà ảnh khi chuyển điểm
     school.js         # sân khấu Trường VA: ảnh 360° của điểm đang đứng (+ điểm sắp tới: fadeIn → swap → fadeOut khi qua cửa),
                       #   mũi tên trên sàn + huy hiệu đứng thẳng cỡ cố định (bấm được, nhãn nơi tới — lên / xuống lầu hay
-                      #   sang khu khác thì hai dòng; arrows: bề ngang huy hiệu trên màn hình để Kỳ lân đứng không che),
-                      #   bóng Kỳ lân,
+                      #   sang khu khác thì hai dòng; quá sát nhau thì tự xếp chồng theo chỗ thật trên màn hình mỗi khung
+                      #   hình; arrows: bề ngang & độ cao huy hiệu trên màn hình để Kỳ lân đứng không che), bóng Kỳ lân,
                       #   chỉ cho đi trên sàn trống (region cho island.addRegion; setFreeWalk khi Kỳ lân tự đi)
     nature.js         # cây cối (InstancedMesh: tán tròn, thông, anh đào, lá vàng, dừa), bụi, đá, nấm, cỏ cao + điểm nhấn:
                       #   hồ sen, cối xay gió, khu cắm trại, chòi nghỉ, vườn đá tre, hải đăng, dù bãi biển

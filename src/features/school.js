@@ -403,7 +403,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
   const player = mascot.object.position;
   // Mức ảnh nét nhất: máy khoẻ tải 2048 px/mặt, máy yếu 1024 px, bật "tiết kiệm dữ liệu" thì chỉ ảnh mờ.
   const sharpLevel = () => (navigator.connection?.saveData ? 3 : quality.level() <= 1 ? 1 : 2);
-  const stage = createSchool(scene, { renderer: world.renderer, onTap: world.onTap, sharpLevel });
+  const stage = createSchool(scene, { renderer: world.renderer, onTap: world.onTap, sharpLevel, lookFov: world.lookFov });
   island.addRegion(stage.region);
   stage.onArrowTap((link) => go(link));
 
@@ -1213,6 +1213,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
         busy,
         spot: SCHOOL_SPOTS[current]?.id ?? null,
         phase: move?.phase ?? null,
+        to: move?.link.to ?? null,
         lookBack: move?.plan.lookBack ?? null,
         links: links.map((l) => l.to),
         visited: [...visited],

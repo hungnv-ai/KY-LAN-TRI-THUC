@@ -138,15 +138,40 @@ export function createWorld(container) {
 
     pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    // Chọn vật gần camera nhất (khi nhiều Kỳ lân đứng chồng nhau).
+    // Chọn vật nằm trên cùng ở chỗ chạm (cái người chơi đang thấy), vd huy hiệu mũi tên vẽ đè lên bảng tên Kỳ lân.
     let best = null;
     for (const entry of tapTargets) {
-      if (!entry.object.parent?.visible && entry.object.parent) continue;
-      const hit = raycaster.intersectObject(entry.object, true)[0];
-      if (hit && (!best || hit.distance < best.distance)) best = { distance: hit.distance, entry };
+      for (const hit of raycaster.intersectObject(entry.object, true)) {
+        if (isShown(hit.object) && (!best || drawnAbove(hit, best.hit))) best = { hit, entry };
+      }
     }
     best?.entry.handler();
   });
+
+  /**
+   * Vật đang hiện thật (nó và mọi lớp cha đều hiện). Tia chạm của three.js trúng cả vật đang ẩn — vd bong bóng sticker
+   * ẩn cạnh đầu Kỳ lân — nên phải tự bỏ qua, kẻo vật ẩn "nuốt" mất cú chạm vào mũi tên / bạn bè phía sau.
+   * @param {THREE.Object3D} object
+   */
+  function isShown(object) {
+    for (let o = object; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  }
+
+  /**
+   * Chỗ chạm `a` nằm trên chỗ chạm `b` trên màn hình: vật vẽ đè lên mọi thứ (không so độ sâu — huy hiệu mũi tên, bảng tên)
+   * nằm trên vật thường; giữa các vật đó, vật vẽ sau (renderOrder lớn hơn) nằm trên; còn lại vật gần camera hơn nằm trên
+   * (khi nhiều Kỳ lân đứng chồng nhau).
+   * @param {THREE.Intersection} a
+   * @param {THREE.Intersection} b
+   */
+  function drawnAbove(a, b) {
+    const overA = a.object.material?.depthTest === false;
+    const overB = b.object.material?.depthTest === false;
+    if (overA !== overB) return overA;
+    if (overA && a.object.renderOrder !== b.object.renderOrder) return a.object.renderOrder > b.object.renderOrder;
+    return a.distance < b.distance;
+  }
 
   /** @returns {() => void} huỷ đăng ký */
   function onTap(object, handler) {

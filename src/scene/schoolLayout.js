@@ -47,7 +47,8 @@ const FREE_FALLBACK_M = 2.5;
  * Chỗ đứng quen thuộc: cách camera chừng REST_M (thấy rõ cả người), ít nhất REST_MIN_M; tìm lệch tối đa REST_SPREAD độ.
  * Không đứng che mũi tên: huy hiệu mũi tên nào cùng tầm cao với Kỳ lân trên màn hình (từ chân tới bảng tên, lố
  * REST_AVOID_PITCH độ) thì mép huy hiệu cách mép Kỳ lân ít nhất REST_AVOID_DEG độ; tìm gần (trong REST_AVOID_SPREAD độ)
- * trước, phòng chật không tránh hẳn được thì đứng chỗ cách mũi tên xa nhất.
+ * trước, phòng chật không tránh hẳn được thì đứng chỗ cách mũi tên xa nhất (đã phải tìm xa mà vẫn che thì tìm ra cả vòng,
+ * tới HALF_TURN_DEG mỗi bên).
  */
 const REST_M = 2.2;
 const REST_MIN_M = 1.7;
@@ -55,6 +56,7 @@ const REST_SPREAD = 110;
 const REST_AVOID_DEG = 3;
 const REST_AVOID_PITCH = 5;
 const REST_AVOID_SPREAD = 50;
+const HALF_TURN_DEG = 180;
 /**
  * Kỳ lân kể cả bảng tên trên đầu cao tới chừng này (đơn vị game; giữa bảng tên — NAME_TAG_Y trong nameTag.js), rộng chừng
  * MASCOT_HALF_W mỗi bên (kể cả tay và bảng tên).
@@ -66,6 +68,13 @@ const BADGE_HALF_DEG = 12;
 /** Huy hiệu mũi tên: mũi tên của tour đặt cao / thấp quá thì kéo về khoảng này (độ) cho dễ thấy. */
 const BADGE_PITCH_MIN = -50;
 const BADGE_PITCH_MAX = 8;
+/**
+ * Hai mũi tên của tour đặt quá sát nhau → huy hiệu trên nhấc lên; hai huy hiệu luôn hở nhau ít nhất chừng này (px), kể cả
+ * lúc một trong hai đang chọn (to ra) — xem stackBadges.
+ */
+const BADGE_STACK_GAP = 4;
+/** Sai số làm tròn khi so khoảng cách hai huy hiệu (px) — không có thì có lúc 41,999… < 42 làm xếp mãi không xong. */
+const BADGE_STACK_EPS = 0.5;
 /** Đi tới cửa: ít nhất / nhiều nhất bấy nhiêu mét; hướng mũi tên bị chắn thì tìm lối trống lệch tối đa EXIT_SPREAD độ. */
 const EXIT_MIN_M = 1.4;
 const EXIT_MAX_M = 7;
@@ -225,6 +234,54 @@ export function badgePitch(link) {
   return Math.min(BADGE_PITCH_MAX, Math.max(BADGE_PITCH_MIN, link.pitch));
 }
 
+/** Thứ tự xếp huy hiệu (dùng lại mỗi khung hình — stackBadges chạy theo từng khung hình). */
+const stackOrder = [];
+
+/**
+ * Xếp huy hiệu mũi tên không đè nhau trên màn hình: lần lượt từ huy hiệu thấp nhất (theo `rank`) lên, huy hiệu nào chồng
+ * lên huy hiệu đã xếp (hai mũi tên của tour đặt quá sát nhau) thì nhấc lên vừa đủ, cách BADGE_STACK_GAP px. Chừa sẵn chỗ
+ * cho huy hiệu đang chọn to ra (`grow`): đứng sát cạnh nhau tới mức to ra là chạm thì cũng xếp chồng.
+ * @param {{ y: number, w: number, h: number, rank: number }[]} badges chỗ trên màn hình (`y`, px, hướng lên — chưa nhấc), cỡ
+ *   (px) và thứ tự xếp: `rank` nhỏ xếp trước (độ cao mũi tên — quay camera không làm hai huy hiệu đổi chỗ cho nhau)
+ * @param {(a: number, b: number) => number} across khoảng cách ngang (px) giữa huy hiệu thứ `a` và thứ `b`
+ * @param {number} [grow] huy hiệu đang chọn to ra mỗi bên bấy nhiêu lần cỡ của nó
+ * @param {number[]} [out] mảng nhận kết quả (dùng lại mỗi khung hình, khỏi tạo mảng mới)
+ * @returns {number[]} số px nhấc lên của từng huy hiệu (cùng thứ tự `badges`; 0: giữ nguyên chỗ)
+ */
+export function stackBadges(badges, across, grow = 0, out = []) {
+  const n = badges.length;
+  out.length = n;
+  stackOrder.length = n;
+  // Sắp chèn theo rank (vài huy hiệu): rank bằng nhau giữ thứ tự cũ.
+  for (let i = 0; i < n; i++) {
+    let k = i;
+    for (; k > 0 && badges[stackOrder[k - 1]].rank > badges[i].rank; k--) stackOrder[k] = stackOrder[k - 1];
+    stackOrder[k] = i;
+  }
+  for (let o = 0; o < n; o++) {
+    const i = stackOrder[o];
+    const b = badges[i];
+    let y = b.y;
+    // Mỗi huy hiệu đã xếp đẩy huy hiệu này lên nhiều nhất một lần → tối đa o + 1 lượt (chắc chắn dừng).
+    for (let pass = 0, moved = true; moved && pass <= o; pass++) {
+      moved = false;
+      for (let q = 0; q < o; q++) {
+        const j = stackOrder[q];
+        const a = badges[j];
+        // Chỉ một huy hiệu được chọn mỗi lúc: chừa chỗ cho cái to hơn to ra.
+        if (across(i, j) >= (a.w + b.w) / 2 + grow * Math.max(a.w, b.w) + BADGE_STACK_GAP) continue;
+        const ay = a.y + out[j];
+        const need = (a.h + b.h) / 2 + grow * Math.max(a.h, b.h) + BADGE_STACK_GAP;
+        if (y <= ay - need || y >= ay + need - BADGE_STACK_EPS) continue;
+        y = ay + need;
+        moved = true;
+      }
+    }
+    out[i] = y - b.y;
+  }
+  return out;
+}
+
 /**
  * Kỳ lân đứng ở hướng `yaw`, cách camera `r`: mép Kỳ lân cách mép huy hiệu mũi tên gần nhất bao nhiêu độ (âm: chồng lên
  * nhau) — chỉ xét huy hiệu cùng tầm cao với Kỳ lân trên màn hình (cao hơn bảng tên / thấp hơn chân thì không che); đủ
@@ -236,7 +293,7 @@ function arrowGap(yaw, r, arrows) {
   const body = Math.atan2(MASCOT_HALF_W, r) / DEG;
   let gap = REST_AVOID_DEG;
   for (const arrow of arrows) {
-    const pitch = badgePitch(arrow);
+    const pitch = arrow.badge ?? badgePitch(arrow);
     if (pitch <= feet || pitch >= head) continue;
     // Huy hiệu ở trên / dưới tầm mắt: cùng bề ngang trên màn hình nhưng trải trên nhiều độ hướng (yaw) hơn.
     const half = (arrow.half ?? BADGE_HALF_DEG) / Math.cos(pitch * DEG);
@@ -251,17 +308,22 @@ function arrowGap(yaw, r, arrows) {
  * → đứng ở hướng có sàn trống xa nhất.
  * @param {number} index
  * @param {number} yawDeg
- * @param {{ avoid?: { yaw: number, pitch: number, half?: number }[], spread?: number }} [opts] `avoid`: các mũi tên của
- *   điểm này (như spotLinks; `half`: nửa bề ngang huy hiệu trên màn hình, độ); `spread`: lệch tối đa (độ)
+ * @param {{ avoid?: { yaw: number, pitch: number, half?: number, badge?: number }[], spread?: number }} [opts] `avoid`:
+ *   các mũi tên của điểm này (như spotLinks; `half`: nửa bề ngang huy hiệu trên màn hình, độ; `badge`: độ cao huy hiệu
+ *   sau khi xếp chồng, độ — mặc định badgePitch); `spread`: lệch tối đa (độ) — đã phải
+ *   tìm xa (quá REST_AVOID_SPREAD) mà chỗ tốt nhất vẫn che mũi tên thì tìm tiếp ra cả vòng
  * @returns {{ yaw: number, r: number }} r: đơn vị game
  */
 export function restPoint(index, yawDeg, { avoid = [], spread = REST_SPREAD } = {}) {
   const want = REST_M * UNITS_PER_METER;
   const min = REST_MIN_M * UNITS_PER_METER;
-  // Tìm gần trước; gần đó không có chỗ nào đủ rộng mới tìm xa hơn (tới `spread`).
+  // Tìm gần trước; gần đó không có chỗ nào đủ rộng mới tìm xa hơn (tới `spread`). Đã tìm xa (camera quay / ảnh xoay sẵn
+  // về chỗ đứng) mà chỗ tốt nhất vẫn che mũi tên → tìm tiếp ra cả vòng, tới khi gặp chỗ không che.
   for (const limit of spread > REST_AVOID_SPREAD ? [REST_AVOID_SPREAD, spread] : [spread]) {
+    const far = limit > REST_AVOID_SPREAD;
     let best = null;
-    for (let d = 0; d <= limit && !(best?.gap >= REST_AVOID_DEG); d += FREE_RAY_DEG) {
+    for (let d = 0; d <= HALF_TURN_DEG; d += FREE_RAY_DEG) {
+      if (best?.gap >= REST_AVOID_DEG || (d > limit && !(far && best?.gap < 0))) break;
       for (const yaw of d ? [yawDeg + d, yawDeg - d] : [yawDeg]) {
         const free = freeRadius(index, yaw);
         if (free < min) continue;
@@ -317,8 +379,8 @@ export function exitPoint(index, link) {
  *     chật, trước mặt không có chỗ đứng: camera nhìn thẳng chỗ đứng luôn).
  * @param {number} fromIndex
  * @param {{ to: string, yaw: number, arriveYaw: number }} link
- * @param {{ to: string, yaw: number, pitch: number, half?: number }[]} [arrows] các mũi tên của điểm tới kèm bề ngang
- *   huy hiệu (như `avoid` của restPoint) — để Kỳ lân đứng không che; mặc định: spotLinks của điểm tới
+ * @param {{ to: string, yaw: number, pitch: number, half?: number, badge?: number }[]} [arrows] các mũi tên của điểm tới
+ *   kèm bề ngang / độ cao huy hiệu (như `avoid` của restPoint) — để Kỳ lân đứng không che; mặc định: spotLinks của điểm tới
  * @returns {{ toIndex: number, climb: number, lookBack: boolean, align: number, view: number,
  *   entry: { yaw: number, r: number, y: number }, rest: { yaw: number, r: number } }}
  *   `align`: góc xoay ảnh mới (độ) — hướng `yaw` của ảnh mới hiện ở hướng `yaw - align` của ảnh cũ; `climb`: +1 lên, -1 xuống tầng;
