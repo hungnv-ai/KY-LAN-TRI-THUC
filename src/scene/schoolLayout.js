@@ -103,6 +103,16 @@ const LOOK_BACK_SPREAD = 50;
  * bước ra phía trước, hiện dần từ mép dưới khung hình như vừa cùng bước qua cửa.
  */
 const ENTRY_BEHIND_M = 0.4;
+/**
+ * Chỗ rơi xu / hộp quà: cách camera PICKUP_MIN_M…PICKUP_MAX_M (gần quá thì nằm ngay dưới chân máy chụp, khó thấy; xa quá
+ * thì bé xíu), lùi vào trong mép sàn trống PICKUP_EDGE_M (Kỳ lân với tới được), cách vật khác ít nhất PICKUP_GAP_M;
+ * thử tối đa PICKUP_TRIES chỗ ngẫu nhiên.
+ */
+const PICKUP_MIN_M = 1.1;
+const PICKUP_MAX_M = 4;
+const PICKUP_EDGE_M = 0.3;
+const PICKUP_GAP_M = 0.8;
+const PICKUP_TRIES = 40;
 
 const INDEX = new Map(SCHOOL_SPOTS.map((s, i) => [s.id, i]));
 const MAPS = new Map(SCHOOL_MAPS.map((m) => [m.id, m]));
@@ -368,6 +378,36 @@ export function exitPoint(index, link) {
   }
   if (best) return { yaw: best.yaw, r: best.r * upm };
   return { yaw: link.yaw, r: Math.max(MIN_RADIUS, free * upm) };
+}
+
+/**
+ * Chỗ rơi ngẫu nhiên cho xu / hộp quà trong ảnh 360° của điểm `index`: trên sàn trống (Kỳ lân với tới được), không sát
+ * chân máy chụp, cách các vật `avoid` ít nhất PICKUP_GAP_M, rải đều theo diện tích sàn; không nằm ở lối ra (`exits`:
+ * lệch ≤ `exitAngle` độ so với hướng lối ra mà xa hơn `min(lối ra, sàn trống) − exitMargin`) — đi nhặt không bước nhầm
+ * qua cửa.
+ * @param {number} index
+ * @param {{ exits?: { yaw: number, r: number }[], avoid?: { x: number, z: number }[], exitAngle?: number,
+ *   exitMargin?: number, random?: () => number }} [opts] `exitMargin`, `avoid`: đơn vị game, tính từ chỗ đặt máy chụp
+ * @returns {{ x: number, z: number } | null} tính từ chỗ đặt máy chụp (đơn vị game); null nếu không tìm được chỗ
+ */
+export function pickupPoint(index, { exits = [], avoid = [], exitAngle = 0, exitMargin = 0, random = Math.random } = {}) {
+  const upm = UNITS_PER_METER;
+  const min = PICKUP_MIN_M * upm;
+  const gap = PICKUP_GAP_M * upm;
+  for (let i = 0; i < PICKUP_TRIES; i++) {
+    const yaw = random() * 360;
+    const free = freeRadius(index, yaw);
+    const top = Math.min(PICKUP_MAX_M * upm, free - PICKUP_EDGE_M * upm);
+    if (top < min) continue;
+    const r = Math.sqrt(min * min + random() * (top * top - min * min));
+    if (exits.some((e) => Math.abs(angleDiff(yaw, e.yaw)) <= exitAngle && r >= Math.min(e.r, free) - exitMargin)) continue;
+    const d = yawToDir(yaw);
+    const x = d.x * r;
+    const z = d.z * r;
+    if (avoid.some((a) => Math.hypot(a.x - x, a.z - z) < gap)) continue;
+    return { x, z };
+  }
+  return null;
 }
 
 /**
