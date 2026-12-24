@@ -137,6 +137,7 @@ src/
     eventProps.js     # đồ quanh quảng trường: Noel (cây thông, người tuyết, xe tuần lộc, lều tuyết), Tết (mai, đào, nêu…)
     snowCover.js      # tuyết phủ cỏ, cây, mái nhà dịp Noel (thêm vào shader của vật liệu có sẵn)
     fireworks.js      # pháo hoa đêm Tết
+    seeThrough.js     # vật cao mảnh (cây nêu) tự mờ đi khi chắn giữa camera và Kỳ lân
     lowPoly.js        # part + mergedMesh: ghép nhiều khối khác màu thành một mesh
     goldenBell.js     # chuông vàng 3D trên quảng trường
     scenery.js        # cảnh trang trí: mây, nước nông, đảo xa, hoa trên cỏ, chim

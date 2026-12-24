@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gapAngle, polar } from './islandLayout.js';
 import { mergedMesh, part } from './lowPoly.js';
+import { createSeeThrough } from './seeThrough.js';
 
 /**
  * Đồ trang trí sự kiện quanh quảng trường (đặt trong các khoảng cỏ giữa 5 con đường):
@@ -377,13 +378,18 @@ function tetFeast() {
     for (const dz of [-0.2, 0, 0.2]) parts.push(part(new THREE.TorusGeometry(0.145, 0.016, 5, 14), '#F1E3B0', x, 0.82, -0.5 + dz));
   }
   for (const [c, x, z] of [['#FFB300', 0.35, -0.5], ['#F57C00', 0.62, -0.55], ['#D32F2F', 0.48, -0.3], ['#FBC02D', 0.85, -0.45]]) parts.push(ball(0.16, c, x, 0.83, z, 10));
-  // Cây nêu: thân tre có đốt, ngọn cong, vòng treo cá chép & dải lụa.
+  g.add(mergedMesh(parts));
+
+  // Cây nêu: thân tre có đốt, ngọn cong, vòng treo cá chép & dải lụa. Để riêng khỏi mâm cỗ vì cây tự mờ khi chắn Kỳ lân.
+  const tree = new THREE.Group();
+  g.add(tree);
+  const poleParts = [];
   const pole = [[-2.1, 0, -0.6], [-2.1, 2.2, -0.6], [-2.05, 4.4, -0.6], [-1.85, 6.2, -0.6], [-1.3, 7.4, -0.6], [-0.6, 7.7, -0.6]];
   for (let i = 0; i < pole.length - 1; i++) {
-    parts.push(rod(pole[i], pole[i + 1], 0.09 - i * 0.013, 0.08 - i * 0.013, i % 2 ? '#8DB55A' : '#7CA64C', 8));
-    parts.push(ball(0.095 - i * 0.012, '#5E8A35', ...pole[i + 1], 8));
+    poleParts.push(rod(pole[i], pole[i + 1], 0.09 - i * 0.013, 0.08 - i * 0.013, i % 2 ? '#8DB55A' : '#7CA64C', 8));
+    poleParts.push(ball(0.095 - i * 0.012, '#5E8A35', ...pole[i + 1], 8));
   }
-  g.add(mergedMesh(parts));
+  tree.add(mergedMesh(poleParts));
 
   const charm = new THREE.Group();
   charm.position.set(-0.6, 7.7, -0.6);
@@ -403,14 +409,19 @@ function tetFeast() {
     charmParts.push(part(new THREE.ConeGeometry(0.11, 0.2, 6).scale(0.5, 1, 1), '#FF8A65', x, -1.45, z));
   }
   charm.add(mergedMesh(charmParts));
-  g.add(charm);
+  tree.add(charm);
   const lamp = lantern(1.1);
   lamp.position.set(-2.0, 4.2, -0.35);
-  g.add(lamp);
+  tree.add(lamp);
+  const seeThrough = createSeeThrough(tree, [
+    { x: -2.05, z: -0.5, radius: 0.4, bottom: 0, top: 6.4 }, // thân tre + lồng đèn
+    { x: -0.6, z: -0.6, radius: 0.55, bottom: 5.2, top: 7.8 }, // vòng cá chép + dải lụa
+  ]);
   return {
     object: g,
     radius: 1.6,
-    update(elapsed, night) {
+    update(elapsed, night, delta, view) {
+      seeThrough.update(delta, view.camera, view.focus);
       charm.rotation.z = Math.sin(elapsed * 1.1) * 0.08;
       charm.rotation.y = elapsed * 0.5;
       lamp.rotation.z = Math.sin(elapsed * 1.5) * 0.08;
@@ -537,7 +548,9 @@ const PATHSIDE = { distance: 5.4, offset: 1.35 };
  *
  * @param {'noel' | 'tet' | string} kind kiểu trang trí (kiểu khác → không có đồ)
  * @param {{ stations: { position: THREE.Vector3 }[], addCollider: (x: number, z: number, r: number) => () => void }} island
- * @returns {{ object: THREE.Group, update: (elapsed: number, night: number) => void, removeColliders: () => void }}
+ * @returns {{ object: THREE.Group, removeColliders: () => void,
+ *   update: (elapsed: number, night: number, delta: number, view: { camera: THREE.Camera, focus: THREE.Vector3 }) => void }}
+ *   `view`: camera và vị trí Kỳ lân (cây nêu mờ đi khi chắn giữa hai nơi này)
  */
 export function buildEventProps(kind, island) {
   const object = new THREE.Group();
@@ -570,7 +583,7 @@ export function buildEventProps(kind, island) {
   }
   return {
     object,
-    update: (elapsed, night) => updates.forEach((fn) => fn(elapsed, night)),
+    update: (elapsed, night, delta, view) => updates.forEach((fn) => fn(elapsed, night, delta, view)),
     removeColliders: () => removers.forEach((fn) => fn()),
   };
 }

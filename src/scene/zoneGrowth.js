@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VALUES } from '../config.js';
+import { STATION_LABEL } from './islandLayout.js';
 
 /**
  * Trang trí "lớn lên" quanh mỗi cột Vùng Đất theo cấp (0–4) — cả trường cùng nhìn thấy công sức chung:
@@ -11,6 +12,8 @@ const BUSH_COUNT = 6;
 const CRYSTAL_COUNT = 4;
 const STAR_COUNT = 3;
 const LABEL_SCREEN_HEIGHT = 0.022;
+/** Khoảng hở giữa nhãn cấp và biển tên Vùng Đất (cùng đơn vị với chiều cao nhãn). */
+const LABEL_GAP = 0.004;
 const LEVEL_NAMES = ['', 'Cấp 1 · Nảy mầm', 'Cấp 2 · Toả sáng', 'Cấp 3 · Rực rỡ', 'Cấp 4 · Huyền thoại'];
 
 function levelLabel(text, color) {
@@ -37,6 +40,8 @@ function levelLabel(text, color) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false }));
   sprite.scale.set((LABEL_SCREEN_HEIGHT * w) / 76, LABEL_SCREEN_HEIGHT, 1);
+  // Neo cùng điểm với biển tên rồi đẩy lên theo cỡ màn hình → nhìn gần hay từ Toàn cảnh đều nằm ngay trên, không đè.
+  sprite.center.set(0.5, -(STATION_LABEL.screenHeight / 2 + LABEL_GAP) / LABEL_SCREEN_HEIGHT);
   sprite.userData.fade = { near: 16, far: 26, overview: 'show' };
   return sprite;
 }
@@ -129,7 +134,7 @@ export function createZoneGrowth(scene, island) {
       z.group = buildLevel(level, z.station.color, outward);
       z.group.position.copy(z.station.position);
       const label = levelLabel(`✦ ${LEVEL_NAMES[level]}`, z.station.color);
-      label.position.y = 5.0;
+      label.position.y = STATION_LABEL.y;
       z.group.add(label);
       scene.add(z.group);
     }

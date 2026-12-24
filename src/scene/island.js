@@ -9,6 +9,7 @@ import {
   RING_PATH_RADIUS,
   RING_PATH_WIDTH,
   STATION_DISTANCE,
+  STATION_LABEL,
   WALK_RADIUS,
   bridgeCoords,
   bridgeHeight,
@@ -29,10 +30,10 @@ const PLATFORM_R = 1.5;
 const PLATFORM_H = 0.18;
 const PLATFORM_RAMP = 0.3;
 
-/** Chiều cao nhãn tên Vùng Đất (tỉ lệ so với chiều cao màn hình). */
-const LABEL_SCREEN_HEIGHT = 0.036;
 /** Biển tên Vùng Đất mờ dần khi ở xa (m) — xem scene/labelFader.js. */
 const STATION_LABEL_FADE = { near: 38, far: 62, overview: 'show' };
+/** Tên Vùng Đất luôn vẽ đè lên nhãn cấp của vùng bên cạnh (nhưng dưới bảng tên người chơi). */
+const STATION_LABEL_ORDER = 1;
 const BEAM_OPACITY = 0.22;
 const BEAM_OPACITY_DONE = 0.05;
 
@@ -365,8 +366,9 @@ function buildStation(scene, value, position, animated) {
   group.add(beam);
 
   const label = createLabelSprite(value.name.toUpperCase(), value.color);
-  label.position.y = 4.3;
+  label.position.y = STATION_LABEL.y;
   label.userData.fade = STATION_LABEL_FADE;
+  label.renderOrder = STATION_LABEL_ORDER;
   group.add(label);
 
   const check = createLabelSprite('✓ Đã ghé hôm nay', '#00796f', 0.5);
@@ -703,7 +705,7 @@ function createLabelSprite(text, color, height = 0.7) {
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, sizeAttenuation: false }),
   );
-  const screenH = LABEL_SCREEN_HEIGHT * (height / 0.7);
+  const screenH = STATION_LABEL.screenHeight * (height / 0.7);
   sprite.scale.set((screenH * width) / 112, screenH, 1);
   return sprite;
 }
