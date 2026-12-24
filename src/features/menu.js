@@ -1,5 +1,6 @@
 import { sfx } from '../audio/sfx.js';
 import { getMilestone } from '../game/milestones.js';
+import { getEvent } from '../data/events.js';
 import { RANKS } from '../data/ranks.js';
 import {
   answerQuestion,
@@ -184,7 +185,7 @@ export function setupMenu({ world, mascot, wardrobe, fx, rewards, onOutfitChange
             return;
           }
           if (status === 'eventLocked') {
-            showToast(`"${item.name}" chỉ bán trong thời gian sự kiện.`, { type: 'warn', icon: '🌸' });
+            showToast(`"${item.name}" chỉ bán trong thời gian sự kiện.`, { type: 'warn', icon: getEvent(item.event)?.icon ?? '✨' });
             return;
           }
           if (status === 'tooPoor') {

@@ -62,7 +62,8 @@ src/
     stickers.js       # 12 sticker gửi nhanh (bộ cố định)
     gifts.js          # quà hiện vật ban đầu (đổi bằng Xu; BGH sửa trong trang quản trị)
     pets.js           # 8 thú cưng + thông số dựng hình (look) + tỉ lệ nở
-    events.js         # sự kiện theo mùa (lịch MM-DD, thiệp, câu hỏi sự kiện) + activeEventId()
+    events.js         # sự kiện theo mùa: 20/11, Noel, Tết (lịch MM-DD hoặc `ranges` từng năm cho Tết âm lịch, thiệp,
+                      #   câu hỏi, kiểu trang trí `decor`) + activeEventId(), eventRange(), findCard()
     characters.js     # nhân vật dựng sẵn Kỳ lân Nam / Nữ + ô động tác (ANIMATION_SLOTS) + nhận diện tên clip (CLIP_PATTERNS)
     school.js         # Trường VA thật theo tour VR360: 10 khu, 14 sơ đồ tầng (ảnh thật), 91 điểm chụp 360° (mã ảnh,
                       #   vị trí trên sơ đồ, hướng bắc, mũi tên nối điểm — cầu thang nối tầng, sàn trống `free` quanh chỗ
@@ -132,7 +133,11 @@ src/
     quality.js        # tự giảm/tăng chất lượng theo FPS
     stickerBubble.js  # bong bóng sticker cạnh đầu Kỳ lân
     pets.js           # thú cưng chibi dựng bằng code + đi theo chủ
-    eventDecor.js     # trang trí đảo theo sự kiện (cổng hoa, cánh hoa rơi)
+    eventDecor.js     # trang trí đảo theo sự kiện: cổng, hạt rơi theo Kỳ lân (cánh hoa / tuyết), gọi 3 file dưới
+    eventProps.js     # đồ quanh quảng trường: Noel (cây thông, người tuyết, xe tuần lộc, lều tuyết), Tết (mai, đào, nêu…)
+    snowCover.js      # tuyết phủ cỏ, cây, mái nhà dịp Noel (thêm vào shader của vật liệu có sẵn)
+    fireworks.js      # pháo hoa đêm Tết
+    lowPoly.js        # part + mergedMesh: ghép nhiều khối khác màu thành một mesh
     goldenBell.js     # chuông vàng 3D trên quảng trường
     scenery.js        # cảnh trang trí: mây, nước nông, đảo xa, hoa trên cỏ, chim
     labelFader.js     # biển chữ mờ dần khi ở xa (sprite.userData.fade = { near, far, overview })

@@ -51,7 +51,7 @@ Chuẩn bị một file ghi chú (Notepad) để dán tạm 4 thông tin sẽ g�
 ## Bước 2 — Cài đặt cơ sở dữ liệu (dán 1 file, bấm Run)
 
 File cài đặt đã được Claude chuẩn bị sẵn: **`supabase/setup.sql`**. Nó tạo toàn bộ bảng,
-luật thưởng chống gian lận, 106 câu hỏi, 7 hạng, 23 món đồ.
+luật thưởng chống gian lận, 106 câu hỏi + 42 câu hỏi sự kiện, 7 hạng, 37 món đồ.
 
 1. Mở thẳng bản "chữ thô" của file (đã đăng nhập GitHub):
    **https://github.com/hungnv-ai/KY-LAN-TRI-THUC/raw/main/supabase/setup.sql**
@@ -71,7 +71,7 @@ luật thưởng chống gian lận, 106 câu hỏi, 7 hạng, 23 món đồ.
 7. Kết quả đúng: phía dưới hiện **Success. No rows returned** (hoặc một bảng nhỏ).
 
 ✅ Kiểm tra nhanh: thanh bên trái → **Table Editor** → thấy các bảng `questions`, `items`,
-`ranks`, `profiles`… Bấm `questions` thấy khoảng 106 dòng là đúng.
+`ranks`, `profiles`… Bấm `questions` thấy khoảng 148 dòng là đúng.
 
 > 🔁 **Sau này** mỗi khi Claude báo "có cập nhật máy chủ", bạn chỉ cần làm lại Bước 2 với
 > file `setup.sql` mới. Chạy lại bao nhiêu lần cũng được.
@@ -244,7 +244,7 @@ Phần này cần **bộ phận IT** (người quản lý tên miền `vaschools
 | Thêm **nhân vật 3D** cho người chơi chọn | `/admin` → **🦄 Nhân vật** → chọn file **.glb** (file nặng được tự nén, VD 59 MB còn vài MB), đặt tên, chọn Nam/Nữ → **⬆️ Tải lên**. Người chơi chọn trong **Tủ đồ → 🦄 Nhân vật**. Bấm **Sửa** để tắt/đổi tên, **Xoá** để gỡ (người đang dùng tự về Kỳ lân Nam). |
 | Chọn **nhân vật mặc định** cho người mới | `/admin` → **🦄 Nhân vật** → bấm **⭐ Đặt mặc định** ở nhân vật muốn dùng (chỉ vai trò Quản trị). Người chưa tự chọn nhân vật cũng đổi theo; ai đã tự chọn trong Tủ đồ thì giữ nguyên. |
 | **Bảo trì game** (tạm khoá cho người chơi) | `/admin` → **Cài đặt & phân quyền** → **🛠️ Bảo trì game** → gạt công tắc **Bật**, gõ lời nhắn → **Lưu**. Người chơi thấy màn hình bảo trì có Kỳ lân trong ~1 phút; giáo viên/BGH/quản trị vẫn vào được để kiểm tra. Xong thì gạt **Tắt** → **Lưu**, game tự mở lại. |
-| Mở **Tuần lễ Tri ân 20/11** sớm để xem thử | `/admin` → **Cài đặt & phân quyền** → **Sự kiện theo mùa** → chọn "Bật ngay" → **Áp dụng**. Xem xong chọn lại "Tự động theo lịch". |
+| Mở sớm một **sự kiện** (Tri ân 20/11, Noel, Tết) để xem thử | `/admin` → **Cài đặt & phân quyền** → **Sự kiện theo mùa** → chọn "Bật ngay" → **Áp dụng**. Xem xong chọn lại "Tự động theo lịch". |
 
 ### Cho nhân vật 3D có động tác (đi, chạy, vẫy tay…)
 

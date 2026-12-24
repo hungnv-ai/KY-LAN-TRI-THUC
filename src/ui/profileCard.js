@@ -18,7 +18,7 @@ const ROLE_LABEL = { teacher: 'Giáo viên', bgh: 'Ban Giám hiệu', admin: 'Qu
  *   onHeart: () => Promise<{ ok: boolean, reason?: string }>,
  *   onThanks: (message: string, cardId?: string | null) => Promise<{ ok: boolean, reason?: string }>,
  *   canKudos: boolean,
- *   event?: { name: string, icon: string, cards: { id: string, icon: string, title: string, colors: string[] }[], cardBonusCoins: number } | null
+ *   event?: { name: string, icon: string, cardName: string, cardHint: string, cards: { id: string, icon: string, title: string, colors: string[] }[], cardBonusCoins: number } | null
  *     sự kiện đang diễn ra → gửi kèm thiệp,
  *   onClose?: () => void,
  * }} opts
@@ -44,7 +44,7 @@ export function openProfileCard({ load, fallback, onHeart, onThanks, canKudos, e
     const owned = p.owned?.length ?? null;
 
     const heartBtn = h('button', { class: 'btn btn-secondary', type: 'button', disabled: !canKudos || loading || p.heartedToday }, p.heartedToday ? '❤️ Đã thả tim' : '❤️ Thả tim');
-    const thanksLabel = event ? `${event.icon} Gửi thiệp tri ân` : '💌 Gửi lời cảm ơn';
+    const thanksLabel = event ? `${event.icon} Gửi ${event.cardName}` : '💌 Gửi lời cảm ơn';
     const thanksBtn = h('button', { class: 'btn', type: 'button', disabled: !canKudos || loading || p.thankedToday }, p.thankedToday ? '💌 Đã cảm ơn hôm nay' : thanksLabel);
     const status = h('p', { class: 'muted', 'aria-live': 'polite' });
     const thanksBox = h('div', { class: 'thanks-box', hidden: true });
@@ -96,7 +96,7 @@ export function openProfileCard({ load, fallback, onHeart, onThanks, canKudos, e
           }),
         )
       : '';
-    if (event) textarea.placeholder = 'Ví dụ: Cảm ơn cô đã luôn tận tâm với học trò! Chúc cô 20/11 thật vui!';
+    if (event) textarea.placeholder = event.cardHint;
     const sendBtn = h(
       'button',
       { class: 'btn btn-block', type: 'button' },

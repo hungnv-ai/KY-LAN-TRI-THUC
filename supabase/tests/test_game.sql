@@ -455,6 +455,27 @@ begin
   assert v_after - v_before = 10, 'người nhận thiệp +10 Xu';
   perform test_as('00000000-0000-0000-0000-00000000000a');
   assert my_kudos() -> 0 ->> 'card' = 'hoa-hong', 'người nhận thấy mẫu thiệp';
+  -- Noel & Tết: lịch theo ngày (Tết âm lịch mỗi năm một khác), đồ và thiệp theo đúng sự kiện.
+  perform test_admin();
+  assert _event_on('2026-11-20') = 'tri-an-2011', 'lịch 20/11';
+  assert _event_on('2026-12-24') = 'noel' and _event_on('2026-12-01') = 'noel' and _event_on('2027-12-31') = 'noel', 'lịch Noel';
+  assert _event_on('2027-01-01') is null and _event_on('2027-01-15') is null, 'giữa Noel và Tết';
+  assert _event_on('2027-01-16') = 'tet' and _event_on('2027-02-06') = 'tet' and _event_on('2027-02-15') = 'tet', 'lịch Tết 2027';
+  assert _event_on('2027-02-16') is null and _event_on('2028-01-26') = 'tet' and _event_on('2028-02-06') is null, 'Tết 2028 lệch ngày so với 2027';
+  assert (select count(*) from questions where event = 'noel') >= 12 and (select count(*) from questions where event = 'tet') >= 12, 'có câu hỏi Noel, Tết';
+  update player_state set coins = 1000 where user_id = '00000000-0000-0000-0000-00000000000b';
+  perform test_as('00000000-0000-0000-0000-00000000000a');
+  assert admin_set_event('on', 'noel') ->> 'active' = 'noel', 'bật Noel';
+  perform test_as('00000000-0000-0000-0000-00000000000b');
+  assert buy_item('hat-santa') -> 'state' -> 'owned' ? 'hat-santa', 'mua được mũ Noel';
+  perform test_expect_error($q$select buy_item('hat-khandong')$q$, 'event_item_unavailable');
+  perform test_as('00000000-0000-0000-0000-00000000000a');
+  assert admin_set_event('on', 'tet') ->> 'active' = 'tet', 'bật Tết';
+  assert jsonb_array_length(admin_event_status() -> 'events') = 3, 'trang quản trị thấy đủ 3 sự kiện';
+  perform test_as('00000000-0000-0000-0000-00000000000b');
+  assert buy_item('hat-khandong') -> 'state' -> 'owned' ? 'hat-khandong', 'mua được khăn đóng';
+  perform test_as('00000000-0000-0000-0000-00000000000a');
+  perform admin_set_event('on', 'tri-an-2011');
   -- Mẫu thiệp lạ → gửi như lời cảm ơn thường.
   r := send_kudos('00000000-0000-0000-0000-00000000000b', 'thanks', 'Hi', 'thiep-gia');
   assert r -> 'card' = 'null'::jsonb and (r -> 'reward' ->> 'coins')::int = 5, 'thiệp không hợp lệ không có thưởng thêm';

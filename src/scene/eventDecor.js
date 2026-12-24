@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { getEvent } from '../data/events.js';
+import { buildEventProps } from './eventProps.js';
+import { createFireworks } from './fireworks.js';
+import { mergedMesh, part } from './lowPoly.js';
+import { coverWithSnow } from './snowCover.js';
 
 /**
- * Trang trí đảo theo sự kiện: cổng hoa ở đầu 5 con đường (kèm biển tên sự kiện) và cánh hoa rơi
- * quanh quảng trường. Bật/tắt theo sự kiện máy chủ báo về.
+ * Trang trí đảo theo sự kiện: cổng ở đầu 5 con đường (kèm biển tên sự kiện), cánh hoa / tuyết rơi quanh
+ * Kỳ lân, đồ trang trí quanh quảng trường (eventProps.js), tuyết phủ (Noel), pháo hoa đêm (Tết).
+ * Bật/tắt theo sự kiện máy chủ báo về; kiểu trang trí lấy từ `decor` trong data/events.js.
  */
 
 const ARCH_DISTANCE = 8.5;
@@ -12,23 +17,53 @@ const SIGN_SCREEN_HEIGHT = 0.026;
 /** Biển trên cổng chỉ hiện khi Kỳ lân lại gần (đỡ rối màn hình). */
 const SIGN_FADE = { near: 9, far: 15, overview: 'hide' };
 const ARCH_RADIUS = 1.35;
-const PETAL_COUNT = 180;
-const PETAL_AREA = 15;
-const PETAL_TOP = 9;
-const FLOWER_COLORS = ['#F48FB1', '#FFFFFF', '#FFD54F', '#E57373', '#CE93D8'];
+const ARCH_POST_H = 1.6;
+/** Vùng hạt rơi quanh Kỳ lân: nửa cạnh ô vuông & độ cao (m). */
+const FALL_AREA = 17;
+const FALL_TOP = 10;
 
-function petalTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d');
+/** Kiểu trang trí: cổng (thân, quả trang trí) và hạt rơi. */
+const THEMES = {
+  flowers: {
+    arch: { frame: ['#5E9E4A'], balls: ['#F48FB1', '#FFFFFF', '#FFD54F', '#E57373', '#CE93D8'] },
+    fall: { count: 200, size: 0.32, speed: [0.4, 0.9], sway: 0.6, draw: (ctx) => drawPetal(ctx, '#F8BBD0', '244, 143, 177') },
+  },
+  noel: {
+    arch: { frame: ['#D32F2F', '#FFFFFF'], balls: ['#2E7D32', '#FFC93C', '#2E7D32', '#D32F2F', '#2E7D32', '#1E88E5'] },
+    fall: { count: 420, size: 0.17, speed: [0.7, 1.5], sway: 0.35, draw: drawSnow },
+    snow: true,
+  },
+  tet: {
+    arch: { frame: ['#B3122A'], balls: ['#FFC928', '#F48FB1', '#FFC928', '#FFFFFF', '#F06292'] },
+    fall: { count: 220, size: 0.27, speed: [0.4, 0.9], sway: 0.7, draw: (ctx) => drawPetal(ctx, '#FFD54F', '255, 193, 7') },
+    fireworks: true,
+  },
+};
+
+function drawPetal(ctx, mid, edgeRgb) {
   const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
   g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.5, '#F8BBD0');
-  g.addColorStop(1, 'rgba(244, 143, 177, 0)');
+  g.addColorStop(0.5, mid);
+  g.addColorStop(1, `rgba(${edgeRgb}, 0)`);
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.ellipse(32, 32, 30, 18, 0.6, 0, Math.PI * 2);
   ctx.fill();
+}
+
+function drawSnow(ctx) {
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.9)');
+  g.addColorStop(1, 'rgba(214,232,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+}
+
+function fallTexture(draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  draw(c.getContext('2d'));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -58,51 +93,84 @@ function bannerSprite(text, color) {
   return sprite;
 }
 
-function buildArch(color, label) {
-  const arch = new THREE.Group();
-  const green = new THREE.MeshStandardMaterial({ color: '#5E9E4A', roughness: 0.7 });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(ARCH_RADIUS, 0.09, 10, 36, Math.PI), green);
-  ring.position.y = 1.6;
-  arch.add(ring);
+/** Cổng vòm: thân có thể sọc nhiều màu (kẹo gậy Noel), trên vòm gắn hoa / quả châu. */
+function buildArch({ frame, balls }, color, label) {
+  const parts = [];
+  const STRIPES = frame.length > 1 ? 8 : 1;
   for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.6, 10), green);
-    post.position.set(ARCH_RADIUS * s, 0.8, 0);
-    arch.add(post);
+    for (let i = 0; i < STRIPES; i++) {
+      const h = ARCH_POST_H / STRIPES;
+      parts.push(part(new THREE.CylinderGeometry(0.09, 0.09, h, 10), frame[i % frame.length], ARCH_RADIUS * s, h * (i + 0.5), 0));
+    }
   }
-  const flowerGeo = new THREE.SphereGeometry(0.11, 10, 8);
-  const mats = FLOWER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
+  const ARC = STRIPES * 2;
+  for (let i = 0; i < ARC; i++) {
+    const seg = new THREE.TorusGeometry(ARCH_RADIUS, 0.09, 10, Math.ceil(36 / ARC), Math.PI / ARC).rotateZ((i * Math.PI) / ARC);
+    parts.push(part(seg, frame[i % frame.length], 0, ARCH_POST_H, 0));
+  }
   const COUNT = 15;
   for (let i = 0; i <= COUNT; i++) {
     const a = (i / COUNT) * Math.PI;
-    const f = new THREE.Mesh(flowerGeo, mats[i % mats.length]);
-    f.position.set(Math.cos(a) * ARCH_RADIUS, 1.6 + Math.sin(a) * ARCH_RADIUS, 0.05 * (i % 2 ? 1 : -1));
-    f.scale.setScalar(0.8 + (i % 3) * 0.2);
-    arch.add(f);
+    parts.push(part(new THREE.SphereGeometry(0.11 * (0.8 + (i % 3) * 0.2), 10, 8), balls[i % balls.length], Math.cos(a) * ARCH_RADIUS, ARCH_POST_H + Math.sin(a) * ARCH_RADIUS, 0.05 * (i % 2 ? 1 : -1)));
   }
+  const arch = new THREE.Group();
+  arch.add(mergedMesh(parts, { roughness: 0.55 }));
   const sign = bannerSprite(label, color);
-  sign.position.y = 1.6 + ARCH_RADIUS + 0.35;
+  sign.position.y = ARCH_POST_H + ARCH_RADIUS + 0.35;
   sign.userData.fade = SIGN_FADE;
   arch.add(sign);
-  arch.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
-  });
   return arch;
+}
+
+/** Hạt rơi quanh một điểm đang di chuyển: mỗi hạt cuộn vòng trong ô vuông nên đi tới đâu cũng có. */
+function createFall({ count, size, speed, sway, draw }) {
+  const flakes = Array.from({ length: count }, () => ({
+    x: Math.random() * FALL_AREA * 2,
+    z: Math.random() * FALL_AREA * 2,
+    y: Math.random() * FALL_TOP,
+    v: speed[0] + Math.random() * (speed[1] - speed[0]),
+    p: Math.random() * 6,
+  }));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: fallTexture(draw), size, transparent: true, depthWrite: false }));
+  points.frustumCulled = false;
+  const wrap = (v, center) => center - FALL_AREA + THREE.MathUtils.euclideanModulo(v - center + FALL_AREA, FALL_AREA * 2);
+  return {
+    object: points,
+    update(delta, elapsed, focus) {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < count; i++) {
+        const f = flakes[i];
+        f.y -= f.v * delta;
+        if (f.y < 0) f.y += FALL_TOP;
+        pos.setXYZ(i, wrap(f.x, focus.x) + Math.sin(elapsed * 0.9 + f.p) * sway, focus.y + f.y, wrap(f.z, focus.z) + Math.cos(elapsed * 0.7 + f.p) * sway * 0.7);
+      }
+      pos.needsUpdate = true;
+    },
+  };
 }
 
 /**
  * @param {THREE.Scene} scene
- * @param {{ stations: { position: THREE.Vector3 }[] }} island
+ * @param {ReturnType<import('./island.js').setupIsland>} island
+ * @param {{ nightFactor: () => number, focus: THREE.Vector3, camera: THREE.Camera }} opts độ đêm 0–1 (đèn, pháo hoa);
+ *   vị trí Kỳ lân (hạt rơi đi theo; không rơi trong Trường VA); camera (pháo hoa nở phía đang nhìn)
  * @returns {{ setEvent: (eventId: string | null) => void, update: (delta: number, elapsed: number) => void }}
  */
-export function createEventDecor(scene, island) {
+export function createEventDecor(scene, island, { nightFactor, focus, camera }) {
   let group = null;
   let current = null;
-  let petals = null;
-  let petalData = null;
+  let fall = null;
+  let props = null;
+  let fireworks = null;
+  let meltSnow = null;
 
   function clear() {
     if (!group) return;
     scene.remove(group);
+    props.removeColliders();
+    meltSnow?.();
     group.traverse((o) => {
       o.geometry?.dispose();
       const m = o.material;
@@ -111,8 +179,7 @@ export function createEventDecor(scene, island) {
         m.dispose();
       }
     });
-    group = null;
-    petals = null;
+    group = fall = props = fireworks = meltSnow = null;
   }
 
   function setEvent(eventId) {
@@ -121,42 +188,36 @@ export function createEventDecor(scene, island) {
     clear();
     const event = getEvent(eventId);
     if (!event) return;
+    const theme = THEMES[event.decor] ?? THEMES.flowers;
     group = new THREE.Group();
     group.name = `event:${event.id}`;
     for (const station of island.stations) {
       const dir = station.position.clone().setY(0).normalize();
-      const arch = buildArch(event.color, `${event.icon} ${event.banner}`);
+      const arch = buildArch(theme.arch, event.color, `${event.icon} ${event.banner}`);
       arch.position.copy(dir.multiplyScalar(ARCH_DISTANCE));
       arch.rotation.y = Math.atan2(station.position.x, station.position.z); // mặt cổng vuông góc con đường
       group.add(arch);
     }
-
-    // Cánh hoa rơi quanh quảng trường.
-    const positions = new Float32Array(PETAL_COUNT * 3);
-    petalData = [];
-    for (let i = 0; i < PETAL_COUNT; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(Math.random()) * PETAL_AREA;
-      petalData.push({ x: Math.sin(a) * r, z: Math.cos(a) * r, y: Math.random() * PETAL_TOP, v: 0.4 + Math.random() * 0.5, p: Math.random() * 6 });
+    fall = createFall(theme.fall);
+    group.add(fall.object);
+    props = buildEventProps(event.decor, island);
+    group.add(props.object);
+    if (theme.fireworks) {
+      fireworks = createFireworks();
+      group.add(fireworks.object);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    petals = new THREE.Points(geo, new THREE.PointsMaterial({ map: petalTexture(), size: 0.32, transparent: true, depthWrite: false }));
-    petals.frustumCulled = false;
-    group.add(petals);
+    if (theme.snow) meltSnow = coverWithSnow(scene);
     scene.add(group);
   }
 
   function update(delta, elapsed) {
-    if (!petals) return;
-    const pos = petals.geometry.attributes.position;
-    for (let i = 0; i < petalData.length; i++) {
-      const d = petalData[i];
-      d.y -= d.v * delta;
-      if (d.y < 0) d.y = PETAL_TOP;
-      pos.setXYZ(i, d.x + Math.sin(elapsed * 0.9 + d.p) * 0.6, d.y, d.z + Math.cos(elapsed * 0.7 + d.p) * 0.4);
-    }
-    pos.needsUpdate = true;
+    if (!group) return;
+    group.visible = !island.inRegion(focus.x, focus.z); // đang ở Trường VA → khỏi tính toán
+    if (!group.visible) return;
+    const night = nightFactor();
+    fall.update(delta, elapsed, focus);
+    props.update(elapsed, night);
+    fireworks?.update(delta, night > 0.5, camera);
   }
 
   return { setEvent, update };

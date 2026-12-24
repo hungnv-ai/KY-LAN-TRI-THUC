@@ -1,7 +1,8 @@
 import { h } from '../../ui/dom.js';
 import { showToast } from '../../ui/feedback.js';
 import { api, getSetting } from '../api.js';
-import { EVENTS } from '../../data/events.js';
+import { EVENTS, eventRange } from '../../data/events.js';
+import { dayKey } from '../../game/time.js';
 import { badge, field, select } from '../widgets.js';
 
 /** Lời nhắn gợi ý khi bật bảo trì. */
@@ -63,6 +64,14 @@ function maintenanceCard(role) {
   );
 }
 
+/** Lịch đợt đang diễn ra / sắp tới của sự kiện, vd "01/12 – 31/12" (Tết theo âm lịch nên ghi kèm năm). */
+function scheduleText(event) {
+  const range = eventRange(event, dayKey());
+  if (!range) return 'chưa có lịch';
+  const dm = (iso) => iso.slice(5).split('-').reverse().join('/');
+  return `${dm(range.from)} – ${dm(range.to)}${event.ranges ? `/${range.to.slice(0, 4)}` : ''}`;
+}
+
 /** Sự kiện theo mùa: tự động theo lịch, bật ngay (để thử / mở sớm) hoặc tắt. */
 function eventCard() {
   const status = h('p', { class: 'muted' }, 'Đang tải…');
@@ -90,7 +99,7 @@ function eventCard() {
     save.disabled = true;
     try {
       await api.setEvent(mode, id ?? null);
-      showToast('Đã cập nhật sự kiện — người chơi thấy sau khi tải lại trang', { type: 'success', icon: '🌸' });
+      showToast('Đã cập nhật sự kiện — người chơi thấy sau khi tải lại trang', { type: 'success', icon: '🎉' });
       await load();
     } catch (err) {
       showToast(err.message, { type: 'warn' });
@@ -102,12 +111,12 @@ function eventCard() {
   return h(
     'section',
     { class: 'card' },
-    h('header', { class: 'card-head' }, h('h3', {}, '🌸 Sự kiện theo mùa')),
+    h('header', { class: 'card-head' }, h('h3', {}, '🎉 Sự kiện theo mùa')),
     h(
       'p',
       { class: 'muted' },
-      `Lịch tự động: ${EVENTS.map((e) => `${e.name} (${e.start.split('-').reverse().join('/')} – ${e.end.split('-').reverse().join('/')})`).join('; ')}. `,
-      'Chọn "Bật ngay" để mở sớm hoặc xem thử trang trí, trang phục, thiệp tri ân.',
+      `Lịch tự động: ${EVENTS.map((e) => `${e.icon} ${e.name} (${scheduleText(e)})`).join('; ')}. `,
+      'Chọn "Bật ngay" để mở sớm hoặc xem thử trang trí, trang phục, thiệp chúc mừng. Xem xong nhớ chọn lại "Tự động theo lịch".',
     ),
     field('Chế độ', sel),
     h('div', { class: 'page-actions' }, save),

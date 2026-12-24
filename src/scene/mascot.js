@@ -64,10 +64,15 @@ const JACKET_PROFILE = [
   [0.001, 0.41],
 ];
 /** Áo dẹt theo chiều trước–sau. */
-const JACKET_DEPTH = 0.8;
+export const JACKET_DEPTH = 0.8;
 
-/** Bán kính áo tại độ cao y (nội suy theo JACKET_PROFILE). */
-function jacketRadiusAt(y) {
+/**
+ * Bán kính áo tại độ cao y (nội suy theo JACKET_PROFILE) — phụ kiện ôm sát áo cũng dùng (outfits.js).
+ *
+ * @param {number} y
+ * @returns {number}
+ */
+export function jacketRadiusAt(y) {
   for (let i = 1; i < JACKET_PROFILE.length; i++) {
     const [r1, y1] = JACKET_PROFILE[i];
     if (y <= y1) {

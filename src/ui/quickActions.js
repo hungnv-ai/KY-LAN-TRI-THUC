@@ -12,15 +12,16 @@ const root = document.getElementById('quick-actions');
  *
  * @param {{ icon: string, label: string, onClick: (button: HTMLButtonElement) => void, accent?: string, order?: number }} opts
  * @returns {{ el: HTMLButtonElement, setHidden: (hidden: boolean) => void, setBadge: (text: string | null) => void,
- *   setPulse: (on: boolean) => void }}
+ *   setPulse: (on: boolean) => void, setIcon: (icon: string) => void }}
  */
 export function addQuickAction({ icon, label, onClick, accent, order = 0 }) {
   root.hidden = false;
   const badge = h('span', { class: 'qa-badge', hidden: true });
+  const iconEl = h('span', { 'aria-hidden': 'true' }, icon);
   const el = h(
     'button',
     { class: 'qa-btn', type: 'button', 'aria-label': label, title: label, style: { order: String(order), ...(accent ? { '--accent': accent } : {}) } },
-    h('span', { 'aria-hidden': 'true' }, icon),
+    iconEl,
     badge,
   );
   el.addEventListener('click', () => onClick(el));
@@ -33,6 +34,7 @@ export function addQuickAction({ icon, label, onClick, accent, order = 0 }) {
       badge.textContent = text ?? '';
     },
     setPulse: (on) => el.classList.toggle('is-pulse', on),
+    setIcon: (next) => (iconEl.textContent = next),
   };
 }
 

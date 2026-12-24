@@ -13,26 +13,36 @@ returns jsonb language sql stable set search_path = public as $$
   limit 1;
 $$;
 
--- Sự kiện đang diễn ra (id) theo giờ Việt Nam; hỗ trợ sự kiện vắt qua năm mới.
+-- Sự kiện theo lịch vào một ngày (cùng luật với activeEventId trong src/data/events.js):
+-- "ranges" = các khoảng ngày YYYY-MM-DD (Tết âm lịch); không có thì "start"/"end" MM-DD hằng năm
+-- (hỗ trợ sự kiện vắt qua năm mới).
+create or replace function public._event_on(p_day date)
+returns text language sql stable set search_path = public as $$
+  select e ->> 'id'
+  from jsonb_array_elements(
+    case when jsonb_typeof(public._cfg('EVENTS')) = 'array' then public._cfg('EVENTS') else '[]'::jsonb end
+  ) with ordinality as t(e, n)
+  where case
+    when jsonb_typeof(e -> 'ranges') = 'array' then exists (
+      select 1 from jsonb_array_elements(e -> 'ranges') r
+      where p_day between (r ->> 'from')::date and (r ->> 'to')::date
+    )
+    when e ->> 'start' <= e ->> 'end' then to_char(p_day, 'MM-DD') between e ->> 'start' and e ->> 'end'
+    else to_char(p_day, 'MM-DD') >= e ->> 'start' or to_char(p_day, 'MM-DD') <= e ->> 'end'
+  end
+  order by n
+  limit 1;
+$$;
+
+-- Sự kiện đang diễn ra (id) theo giờ Việt Nam, có tính lựa chọn bật / tắt của BGH.
 create or replace function public._active_event()
 returns text language plpgsql stable set search_path = public as $$
 declare
   o jsonb := public._cfg('EVENT_OVERRIDE');
-  v_md text := to_char(public._now_vn(), 'MM-DD');
-  v_id text;
 begin
   if o ->> 'mode' = 'on' and public._event_def(o ->> 'id') is not null then return o ->> 'id'; end if;
   if o ->> 'mode' = 'off' then return null; end if;
-  select e ->> 'id' into v_id
-  from jsonb_array_elements(
-    case when jsonb_typeof(public._cfg('EVENTS')) = 'array' then public._cfg('EVENTS') else '[]'::jsonb end
-  ) e
-  where case
-    when e ->> 'start' <= e ->> 'end' then v_md between e ->> 'start' and e ->> 'end'
-    else v_md >= e ->> 'start' or v_md <= e ->> 'end'
-  end
-  limit 1;
-  return v_id;
+  return public._event_on(public._now_vn()::date);
 end;
 $$;
 
