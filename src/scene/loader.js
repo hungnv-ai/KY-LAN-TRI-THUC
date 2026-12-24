@@ -18,6 +18,9 @@ gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 /** Cache theo URL: tránh tải lại cùng một file nhiều lần. */
 const cache = new Map();
 
+/** Nới vùng bao của model có xương để dáng nằm, nhảy, dang tay vẫn ở trong (không bị ẩn nhầm ở mép màn hình). */
+const SKIN_BOUNDS_MARGIN = 1.6;
+
 /**
  * Tải một file .glb, trả về bản clone của scene (dùng chung geometry/material với cache).
  *
@@ -26,7 +29,7 @@ const cache = new Map();
  */
 export async function loadGLB(url) {
   if (!cache.has(url)) {
-    cache.set(url, gltfLoader.loadAsync(url));
+    cache.set(url, gltfLoader.loadAsync(url).then(measureSkins));
   }
 
   try {
@@ -44,4 +47,18 @@ export async function loadGLB(url) {
     cache.delete(url); // cho phép thử lại lần sau
     throw err;
   }
+}
+
+/**
+ * Đo sẵn vùng bao của model có xương (phải duyệt mọi đỉnh). Bản sao mang theo số đo này → thêm một Kỳ lân nữa không bị khựng.
+ */
+function measureSkins(gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    o.computeBoundingBox();
+    o.boundingSphere = o.boundingBox.getBoundingSphere(new THREE.Sphere());
+    o.boundingSphere.radius *= SKIN_BOUNDS_MARGIN;
+  });
+  return gltf;
 }

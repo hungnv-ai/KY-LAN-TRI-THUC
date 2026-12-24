@@ -82,11 +82,8 @@ const PART_COUNT = 3;
 const HEAD_RE = /neck|head/i;
 const ARM_RE = /shoulder|clavicle|arm(?!ature)|hand/i;
 
-/**
- * Tỉ lệ + vị trí đã đo của từng file, theo hình khối đầu tiên trong model (các bản sao dùng chung hình khối). Đo model có
- * xương phải duyệt mọi đỉnh → chỉ đo một lần, bạn khác xuất hiện thì không bị khựng.
- */
-const fits = new WeakMap();
+/** Vùng chạm (thay cho hàng chục nghìn tam giác của model): trụ bao quanh người. */
+const HIT_RADIUS = 0.75;
 
 /**
  * @param {THREE.Object3D} parent nhóm gắn model vào
@@ -105,6 +102,10 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
   parent.add(holder);
   const top = new THREE.Object3D();
   holder.add(top);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(HIT_RADIUS, HIT_RADIUS, MODEL_HEIGHT, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = MODEL_HEIGHT / 2;
+  hit.visible = false;
+  holder.add(hit);
 
   let model = null;
   let mixer = null;
@@ -136,6 +137,7 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
 
   function set(next) {
     if (model) holder.remove(model);
+    hit.visible = Boolean(next?.scene);
     mixer?.stopAllAction();
     model = null;
     mixer = null;
@@ -158,6 +160,9 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
 
     model = next.scene;
     fitModel(model);
+    model.traverse((o) => {
+      if (o.isMesh) o.raycast = skipRaycast; // chạm trúng vùng chạm là đủ, không dò từng tam giác
+    });
     holder.add(model);
     top.position.set(0, MODEL_HEIGHT * 0.85, 0);
 
@@ -449,6 +454,8 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
   };
 }
 
+function skipRaycast() {}
+
 function clamp01(x) {
   return Math.min(1, Math.max(0, x));
 }
@@ -462,33 +469,17 @@ function ease(x) {
 
 /** Co giãn về chiều cao chuẩn, đứng giữa gốc toạ độ, chân chạm đất. */
 function fitModel(model) {
-  const key = firstGeometry(model);
-  let fit = fits.get(key);
-  if (!fit) {
-    const box = new THREE.Box3();
-    model.updateMatrixWorld(true);
-    box.setFromObject(model);
-    const height = box.max.y - box.min.y;
-    if (height > 0) model.scale.multiplyScalar(MODEL_HEIGHT / height);
-    model.updateMatrixWorld(true);
-    box.setFromObject(model);
-    const center = box.getCenter(new THREE.Vector3());
-    model.position.x -= center.x;
-    model.position.z -= center.z;
-    model.position.y -= box.min.y;
-    fit = { scale: model.scale.clone(), position: model.position.clone() };
-    if (key) fits.set(key, fit);
-  }
-  model.scale.copy(fit.scale);
-  model.position.copy(fit.position);
-}
-
-function firstGeometry(model) {
-  let geometry = null;
-  model.traverse((o) => {
-    if (o.isMesh) geometry ??= o.geometry;
-  });
-  return geometry;
+  const box = new THREE.Box3();
+  model.updateMatrixWorld(true);
+  box.setFromObject(model);
+  const height = box.max.y - box.min.y;
+  if (height > 0) model.scale.multiplyScalar(MODEL_HEIGHT / height);
+  model.updateMatrixWorld(true);
+  box.setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.x -= center.x;
+  model.position.z -= center.z;
+  model.position.y -= box.min.y;
 }
 
 // ── Đọc khung xương & clip ────────────────────────────────────────────────
