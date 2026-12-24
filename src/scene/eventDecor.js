@@ -155,10 +155,12 @@ function createFall({ count, size, speed, sway, draw }) {
  * @param {THREE.Scene} scene
  * @param {ReturnType<import('./island.js').setupIsland>} island
  * @param {{ nightFactor: () => number, focus: THREE.Vector3, camera: THREE.Camera }} opts độ đêm 0–1 (đèn, pháo hoa);
- *   vị trí Kỳ lân (hạt rơi đi theo; không rơi trong Trường VA); camera (pháo hoa nở phía đang nhìn)
+ *   vị trí Kỳ lân (hạt rơi đi theo; không rơi trong Trường VA); camera (pháo hoa nở phía đang nhìn,
+ *   cây nêu mờ đi khi chắn Kỳ lân)
  * @returns {{ setEvent: (eventId: string | null) => void, update: (delta: number, elapsed: number) => void }}
  */
 export function createEventDecor(scene, island, { nightFactor, focus, camera }) {
+  const view = { camera, focus };
   let group = null;
   let current = null;
   let fall = null;
@@ -216,7 +218,7 @@ export function createEventDecor(scene, island, { nightFactor, focus, camera }) 
     if (!group.visible) return;
     const night = nightFactor();
     fall.update(delta, elapsed, focus);
-    props.update(elapsed, night);
+    props.update(elapsed, night, delta, view);
     fireworks?.update(delta, night > 0.5, camera);
   }
 

@@ -11,6 +11,8 @@ export const BEACH_RADIUS = 63;
 export const WALK_RADIUS = 61;
 /** Khoảng cách từ quảng trường tới cột Vùng Đất. */
 export const STATION_DISTANCE = 30;
+/** Biển tên trên cột Vùng Đất: độ cao treo (m) và chiều cao chữ (tỉ lệ so với chiều cao màn hình). */
+export const STATION_LABEL = { y: 4.3, screenHeight: 0.036 };
 /** Đường vòng quanh đảo (nối 5 con đường chính). */
 export const RING_PATH_RADIUS = 43;
 export const RING_PATH_WIDTH = 2.2;
