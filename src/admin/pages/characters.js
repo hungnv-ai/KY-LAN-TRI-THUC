@@ -1,21 +1,14 @@
-import { ANIMATION_SLOTS, CLIP_PATTERNS, GENDERS } from '../../data/characters.js';
+import { ANIMATION_SLOTS, GENDERS } from '../../data/characters.js';
 import { h } from '../../ui/dom.js';
 import { confirmDialog, showToast } from '../../ui/feedback.js';
 import { api, deleteCharacterModel, uploadCharacterModel } from '../api.js';
+import { assignClips, describeFile, fileErrorText, fileProblem, guessSlot, isSlowWalk, prepareModel, RECOMMENDED_MODEL_MB } from '../modelFile.js';
 import { badge, dataTable, field, formDialog, select } from '../widgets.js';
 
-/** File gốc chọn được tối đa (MB) — sẽ được nén trước khi tải lên. */
-const MAX_SOURCE_MB = 300;
-/** Sau khi nén vẫn lớn hơn mức này (MB) thì không tải lên — điện thoại tải quá lâu. */
-const MAX_MODEL_MB = 25;
-/** Khuyến nghị để người chơi tải nhanh trên 4G. */
-const RECOMMENDED_MODEL_MB = 8;
-/** File nhỏ hơn mức này (MB) thì tải thẳng, không cần nén. */
-const COMPRESS_ABOVE_MB = 2;
-
-const toMB = (bytes) => bytes / 1024 / 1024;
-
 const GENDER_OPTIONS = Object.entries(GENDERS);
+/** Động tác tối thiểu để nhân vật đi lại tự nhiên. */
+const NEEDED_SLOTS = ['idle', 'walk', 'run'];
+const slotLabel = (id) => ANIMATION_SLOTS.find((s) => s.id === id).label;
 
 /**
  * Nhân vật: Kỳ lân Nam / Nữ dựng sẵn + tải lên nhân vật 3D (.glb) cho người chơi chọn.
@@ -35,7 +28,7 @@ export async function renderCharacters(el, { role } = {}) {
   el.replaceChildren(
     uploadCard(async (newId) => {
       const rows = await load();
-      // Vừa tải lên → mở luôn hộp Kiểm tra để gán Đứng / Đi / Chạy.
+      // Vừa tải lên → mở luôn hộp Kiểm tra để xem / sửa ô Đứng / Đi / Chạy (đã tự gán theo tên động tác).
       const added = rows?.find((r) => r.id === newId);
       if (added) inspect(added);
     }),
@@ -60,7 +53,7 @@ export async function renderCharacters(el, { role } = {}) {
                 const sub = c.variant
                   ? 'Dựng sẵn trong game'
                   : slots.length
-                    ? `Model 3D tải lên · 🎬 ${slots.length} động tác (${['idle', 'walk', 'run'].map((id) => `${has(id) ? '✓' : '✗'} ${ANIMATION_SLOTS.find((s) => s.id === id).label}`).join(', ')})`
+                    ? `Model 3D tải lên · 🎬 ${slots.length} động tác (${NEEDED_SLOTS.map((id) => `${has(id) ? '✓' : '✗'} ${slotLabel(id)}`).join(', ')})`
                     : 'Model 3D tải lên · chưa gán động tác — bấm 🔍 Kiểm tra';
                 return h(
                   'div',
@@ -83,6 +76,7 @@ export async function renderCharacters(el, { role } = {}) {
                   'div',
                   { class: 'row-actions' },
                   isAdmin && !c.isDefault && c.active ? h('button', { class: 'btn-sm', type: 'button', onclick: () => makeDefault(c) }, '⭐ Đặt mặc định') : '',
+                  c.modelUrl ? h('button', { class: 'btn-sm', type: 'button', onclick: () => replaceModel(c) }, '♻️ Thay file 3D') : '',
                   c.modelUrl ? h('button', { class: 'btn-sm', type: 'button', onclick: () => inspect(c) }, '🔍 Kiểm tra') : '',
                   c.modelUrl ? h('button', { class: 'btn-sm', type: 'button', onclick: () => editAnimations(c) }, '🎬 Động tác') : '',
                   c.modelUrl ? h('a', { class: 'btn-sm', href: c.modelUrl, target: '_blank', rel: 'noopener' }, 'Tải file') : '',
@@ -125,6 +119,64 @@ export async function renderCharacters(el, { role } = {}) {
   }
 
   /**
+   * Thay file 3D của nhân vật đã có: tên, giới tính, người đang dùng giữ nguyên; động tác trong file mới tự gán vào ô.
+   * File mới không có động tác nào → giữ các file động tác đã tải riêng.
+   */
+  async function replaceModel(c) {
+    const file = h('input', { class: 'input', type: 'file', accept: '.glb,model/gltf-binary' });
+    const progress = h('p', { class: 'muted small', role: 'status' }, '');
+    file.addEventListener('change', () => (progress.textContent = file.files[0] ? describeFile(file.files[0]) : ''));
+    let animations = {};
+
+    const saved = await formDialog({
+      title: `♻️ Thay file 3D của "${c.name}"`,
+      body: h(
+        'div',
+        {},
+        h(
+          'p',
+          { class: 'muted' },
+          `Tên, giới tính và ${c.players} người đang dùng giữ nguyên, chỉ đổi sang hình dáng + động tác của file mới. Động tác trong file được tự gán theo tên. File cũ sẽ bị xoá khỏi kho.`,
+        ),
+        field('File 3D mới (.glb)', file),
+        progress,
+      ),
+      submitText: 'Thay file',
+      onSubmit: async () => {
+        const problem = fileProblem(file.files[0]);
+        if (problem) throw new Error(problem);
+        const separate = Object.entries(c.animations ?? {}).filter(([, v]) => v?.path);
+        let uploaded = null;
+        try {
+          const { blob, info } = await prepareModel(file.files[0], (step) => (progress.textContent = step));
+          progress.textContent = 'Đang tải lên kho…';
+          uploaded = await uploadCharacterModel(blob);
+          animations = info.clips.length ? assignClips(info.clips, uploaded.url) : Object.fromEntries(separate);
+          progress.textContent = 'Đang lưu…';
+          await api.saveCharacter({
+            id: c.id, name: c.name, gender: c.gender, active: c.active,
+            modelUrl: uploaded.url, storagePath: uploaded.path, animations,
+          });
+        } catch (err) {
+          // Chưa lưu được → xoá file vừa tải lên, nhân vật vẫn dùng file cũ.
+          if (uploaded) await deleteCharacterModel(uploaded.path);
+          progress.textContent = '';
+          throw new Error(fileErrorText(err));
+        }
+        const unused = separate.filter(([slot, v]) => animations[slot] !== v).map(([, v]) => v.path);
+        await Promise.all([c.storagePath, ...unused].map((path) => deleteCharacterModel(path)));
+      },
+    });
+    if (!saved) return;
+    const missing = NEEDED_SLOTS.filter((id) => !animations[id]);
+    showToast(`Đã thay file 3D · ${Object.keys(animations).length} động tác — người chơi thấy sau khi tải lại game`, { type: 'success', icon: '♻️' });
+    const rows = await load();
+    // Thiếu Đứng / Đi / Chạy (tên động tác lạ) → mở hộp Kiểm tra để gán tay.
+    const updated = missing.length ? rows?.find((r) => r.id === c.id) : null;
+    if (updated) inspect(updated);
+  }
+
+  /**
    * Kiểm tra file model: có khung xương không, có động tác nào; gán động tác trong file vào ô
    * (Đứng yên / Đi bộ / Chạy…) — game dùng đúng ô đã gán.
    */
@@ -140,14 +192,16 @@ export async function renderCharacters(el, { role } = {}) {
     }
     const current = c.animations ?? {};
     const slotOptions = [['', '— Không dùng —'], ...ANIMATION_SLOTS.map((s) => [s.id, `${s.icon} ${s.label}`])];
-    const used = new Set();
+    const taken = new Set(Object.keys(current));
     const rows = info.clips.map((clip) => {
       // Ô đã gán trước đó (cùng file + tên clip) → giữ; chưa có → đoán theo tên.
-      let slot = Object.entries(current).find(([, v]) => v?.url === c.modelUrl && v?.clip === clip.name)?.[0] ?? '';
-      if (!slot) slot = Object.keys(CLIP_PATTERNS).find((id) => !used.has(id) && !current[id] && CLIP_PATTERNS[id].test(clip.name)) ?? '';
-      if (slot) used.add(slot);
+      const slot = Object.entries(current).find(([, v]) => v?.url === c.modelUrl && v?.clip === clip.name)?.[0] ?? guessSlot(clip.name, taken);
+      if (slot) taken.add(slot);
+      const auto = !slot && isSlowWalk(clip.name);
       const sel = select(slotOptions, slot);
-      return { clip, sel, row: h('div', { class: 'anim-row anim-row-map' }, h('div', { class: 'anim-label' }, h('strong', {}, clip.name), h('small', { class: 'muted' }, `${clip.seconds.toFixed(1)} giây`)), sel) };
+      const label = h('div', { class: 'anim-label' }, h('strong', {}, clip.name), h('small', { class: 'muted' }, `${clip.seconds.toFixed(1)} giây`));
+      const control = auto ? h('span', { class: 'muted small' }, '🚶 Đi thong thả — game tự dùng khi đi chậm') : sel;
+      return { clip, sel, row: h('div', { class: 'anim-row anim-row-map' }, label, control) };
     });
 
     const verdict = !info.joints
@@ -176,7 +230,7 @@ export async function renderCharacters(el, { role } = {}) {
         const seen = new Set();
         for (const { clip, sel } of rows) {
           if (!sel.value) continue;
-          if (seen.has(sel.value)) throw new Error(`Ô "${ANIMATION_SLOTS.find((s) => s.id === sel.value).label}" được chọn cho 2 động tác.`);
+          if (seen.has(sel.value)) throw new Error(`Ô "${slotLabel(sel.value)}" được chọn cho 2 động tác.`);
           seen.add(sel.value);
           next[sel.value] = { url: c.modelUrl, clip: clip.name };
         }
@@ -269,7 +323,7 @@ export async function renderCharacters(el, { role } = {}) {
           // Lưu thất bại → xoá các file vừa tải lên để kho không bị rác.
           await Promise.all(newPaths.map((p) => deleteCharacterModel(p)));
           progress.textContent = '';
-          throw new Error(/Invalid|magic|JSON|glTF/i.test(err.message) ? 'Có file không đọc được — hãy chắc đây là file .glb hợp lệ.' : err.message);
+          throw new Error(fileErrorText(err));
         }
         await Promise.all(oldPaths.map((p) => deleteCharacterModel(p)));
       },
@@ -313,35 +367,26 @@ function uploadCard(onDone) {
   file.addEventListener('change', () => {
     const f = file.files[0];
     if (!f) return;
-    const mb = toMB(f.size);
-    status.textContent = `${f.name} · ${mb.toFixed(1)} MB${mb > COMPRESS_ABOVE_MB ? ' — sẽ được tự động nén trước khi tải lên.' : ''}`;
+    status.textContent = describeFile(f);
     if (!name.value) name.value = f.name.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ').slice(0, 40);
   });
 
   submit.addEventListener('click', async () => {
     const f = file.files[0];
-    if (!f) return showToast('Chọn file .glb trước nhé.', { type: 'warn' });
-    if (!/\.glb$/i.test(f.name)) return showToast('Chỉ nhận file .glb (glTF dạng nhị phân).', { type: 'warn' });
-    if (toMB(f.size) > MAX_SOURCE_MB) return showToast(`File lớn hơn ${MAX_SOURCE_MB} MB — hãy xuất lại với chất lượng thấp hơn.`, { type: 'warn' });
+    const problem = fileProblem(f);
+    if (problem) return showToast(problem, { type: 'warn' });
     if (name.value.trim().length < 2) return showToast('Nhập tên nhân vật (ít nhất 2 ký tự).', { type: 'warn' });
     submit.disabled = true;
     let uploaded = null;
     try {
-      let upload = f;
-      if (toMB(f.size) > COMPRESS_ABOVE_MB) {
-        // Tải lười: thư viện nén chỉ tải khi cần.
-        const { compressGlb } = await import('../glbCompress.js');
-        const r = await compressGlb(f, (step) => (status.textContent = step));
-        status.textContent = `Đã nén: ${toMB(r.before).toFixed(1)} MB → ${toMB(r.after).toFixed(1)} MB`;
-        upload = r.blob;
-      }
-      if (toMB(upload.size) > MAX_MODEL_MB) {
-        throw new Error(`Sau khi nén file vẫn nặng ${toMB(upload.size).toFixed(1)} MB (tối đa ${MAX_MODEL_MB} MB). Hãy xuất lại từ công cụ 3D với ít lưới hơn.`);
-      }
+      const { blob, info } = await prepareModel(f, (step) => (status.textContent = step));
       status.textContent += ' · Đang tải lên kho…';
-      uploaded = await uploadCharacterModel(upload);
+      uploaded = await uploadCharacterModel(blob);
       status.textContent = 'Đang lưu nhân vật…';
-      const saved = await api.saveCharacter({ name: name.value, gender: gender.value, modelUrl: uploaded.url, storagePath: uploaded.path, active: true });
+      const saved = await api.saveCharacter({
+        name: name.value, gender: gender.value, active: true,
+        modelUrl: uploaded.url, storagePath: uploaded.path, animations: assignClips(info.clips, uploaded.url),
+      });
       showToast(`Đã thêm "${name.value.trim()}" — người chơi chọn trong Tủ đồ › 🦄 Nhân vật`, { type: 'success', icon: '🦄' });
       file.value = '';
       name.value = '';
@@ -351,7 +396,7 @@ function uploadCard(onDone) {
       if (uploaded) await deleteCharacterModel(uploaded.path);
       status.textContent = '';
       console.error(err);
-      showToast(/Invalid|magic|JSON|glTF/i.test(err.message) ? 'File không đọc được — hãy chắc đây là file .glb hợp lệ.' : err.message, { type: 'warn' });
+      showToast(fileErrorText(err), { type: 'warn' });
     }
     submit.disabled = false;
   });

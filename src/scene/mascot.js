@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLIP_PATTERNS } from '../data/characters.js';
+import { createCustomModelSlot } from './customModel.js';
 import { EMOTES, PROPS, REST_POSE } from './emotes.js';
 import {
   addFlameMane,
@@ -83,6 +83,8 @@ export function jacketRadiusAt(y) {
   return 0;
 }
 
+/** Số lần bàn chân đã chạm đất tính tới `phase` (chân đưa ra xa nhất = chạm đất). */
+const footfalls = (phase) => Math.floor(phase / Math.PI + 0.5);
 /** Tốc độ chuyển tư thế (càng lớn càng nhanh). */
 const POSE_SPEED = 12;
 /** Không có tương tác quá lâu (giây) thì Kỳ lân "chán". */
@@ -96,9 +98,10 @@ const IDLE_BORED_SEC = 28;
  *   update: (delta: number, elapsed: number) => void,
  *   emote: (name: keyof typeof EMOTES) => void,
  *   setMood: (name: keyof typeof EMOTES | null) => void,
- *   setLocomotion: (speed: number) => void,
+ *   setLocomotion: (speed: number, inPlace?: boolean) => void,
  *   setLift: (y: number) => void,
  *   onEmote: (fn: (name: string) => void) => () => void,
+ *   onStep: (fn: () => void) => () => void,
  *   headWorldPosition: (target?: THREE.Vector3) => THREE.Vector3,
  *   setVariant: (variant: 'male' | 'female') => void,
  *   setCustomModel: (model: { scene: THREE.Object3D, animations?: THREE.AnimationClip[] } | null) => void,
@@ -140,7 +143,9 @@ export function createMascot() {
   const { torso, arms, legs, shortsParts, skirt } = buildBody(builtIn, materials, anchors);
   const { head, skull, face, femaleParts } = buildHead(builtIn, materials, anchors);
   femaleParts.forEach((o) => (o.visible = false));
-  const custom = createCustomModelSlot(bounce);
+  const stepListeners = new Set();
+  const stepped = () => stepListeners.forEach((fn) => fn());
+  const custom = createCustomModelSlot(bounce, { onStep: stepped });
 
   root.traverse((o) => {
     if (o.isMesh) {
@@ -159,6 +164,7 @@ export function createMascot() {
   let mood = null;
   let idleTime = 0;
   let locomotion = 0; // 0 = đứng, 1 = đi, ~1.8 = chạy
+  let inPlace = false; // đang bước tại chỗ để quay người, không đi tới
   let stepPhase = 0;
   let lift = 0; // nâng cả người lên (đứng trên ván trượt / mây)
   const props = createPropLayer(head);
@@ -217,7 +223,8 @@ export function createMascot() {
     bounce.rotation.set(0, 0, 0);
 
     // Chuyển động riêng của cảm xúc.
-    const motion = current?.clip ? null : (current?.def.motion ?? (mood ? EMOTES[mood].motion : null));
+    const byClip = current ? current.clip : mood && custom.active() && custom.hasClip(mood);
+    const motion = byClip ? null : (current?.def.motion ?? (mood ? EMOTES[mood].motion : null));
     if (motion) {
       const t = current ? current.time / current.def.duration : (elapsed % 2) / 2;
       const env = current ? Math.min(1, t / 0.15, (1 - t) / 0.15) : 1;
@@ -227,6 +234,7 @@ export function createMascot() {
 
     // Bước đi / chạy: chân bước luân phiên, tay vung ngược chiều, người nhún nhẹ.
     if (locomotion > 0) {
+      const before = stepPhase;
       stepPhase += delta * STEP_RATE * locomotion;
       const swing = Math.sin(stepPhase) * Math.min(0.75, 0.5 * locomotion);
       legs.L.rotation.x = swing;
@@ -235,8 +243,12 @@ export function createMascot() {
         arms.L.rotation.x -= swing * 0.9;
         arms.R.rotation.x += swing * 0.9;
       }
-      bounce.position.y += Math.abs(Math.sin(stepPhase)) * 0.05 * locomotion;
-      bounce.rotation.x += 0.06 * locomotion;
+      // Model tải lên có sẵn động tác đi thì trong đó đã có nhún, nghiêng người — thêm nữa sẽ lệch nhịp, giật.
+      if (!custom.walks()) {
+        bounce.position.y += Math.abs(Math.sin(stepPhase)) * 0.05 * locomotion;
+        bounce.rotation.x += 0.06 * locomotion;
+        if (footfalls(stepPhase) > footfalls(before)) stepped();
+      }
     } else {
       legs.L.rotation.x *= 0.8;
       legs.R.rotation.x *= 0.8;
@@ -244,7 +256,8 @@ export function createMascot() {
 
     face.update(delta);
     props.update(delta);
-    custom.update(delta, locomotion, stepPhase, elapsed);
+    // Quay tại chỗ: model có động tác đi tự nhấc chân theo tốc độ quay, không coi là đang đi tới.
+    custom.update(delta, inPlace && custom.walks() ? 0 : locomotion, stepPhase, elapsed);
   }
 
   const tmp = new THREE.Vector3();
@@ -259,18 +272,28 @@ export function createMascot() {
       emoteListeners.add(fn);
       return () => emoteListeners.delete(fn);
     },
-    /** @param {number} speed 0 = đứng, 1 = đi bộ, >1 = chạy */
+    /** @param {() => void} fn được gọi mỗi khi một bàn chân chạm đất lúc đang đi / chạy */
+    onStep(fn) {
+      stepListeners.add(fn);
+      return () => stepListeners.delete(fn);
+    },
     /** Nâng cả người Kỳ lân lên `y` mét (đứng trên thú cưỡi). @param {number} y */
     setLift(y) {
       lift = y;
     },
-    setLocomotion(speed) {
+    /**
+     * @param {number} speed 0 = đứng, 1 = đi bộ, >1 = chạy
+     * @param {boolean} [still] true = bước tại chỗ để quay người (không đi tới)
+     */
+    setLocomotion(speed, still = false) {
       locomotion = speed;
+      inPlace = still;
       if (speed > 0) idleTime = 0;
     },
     setMood(name) {
       mood = name && EMOTES[name] ? name : null;
       idleTime = 0;
+      custom.setMood(mood);
       if (!current) endEmote();
     },
     headWorldPosition: (target) => (custom.active() ? custom.top : skull).getWorldPosition(target ?? tmp),
@@ -284,201 +307,12 @@ export function createMascot() {
     /** Thay bằng model 3D tải lên (null = quay về Kỳ lân dựng sẵn). */
     setCustomModel(model) {
       custom.set(model);
+      custom.setMood(mood);
       builtIn.visible = !custom.active();
       props.show(custom.active() ? null : activeDef().prop);
     },
     hasCustomModel: () => custom.active(),
   };
-}
-
-// ── Model 3D tải lên (.glb) ───────────────────────────────────────────────
-
-/** Chiều cao chuẩn của nhân vật (bằng Kỳ lân dựng sẵn) để bảng tên, camera không phải đổi. */
-const CUSTOM_MODEL_HEIGHT = 2.6;
-const ANIM_FADE_SEC = 0.25;
-/** Tốc độ (locomotion) từ mức này trở lên thì dùng động tác chạy. */
-const RUN_THRESHOLD = 1.3;
-/** Động tác di chuyển: tên chuẩn (file động tác tải lên) hoặc chữ thường gặp trong tên clip. */
-const { idle: IDLE_RE, walk: WALK_RE, run: RUN_RE, ...EMOTE_PATTERNS } = CLIP_PATTERNS;
-const LOCOMOTION_CLIPS = { idle: IDLE_RE, walk: WALK_RE, run: RUN_RE };
-/** Cảm xúc → clip trong file (nếu có). Không có clip thì nhân vật nhún / xoay theo MOTIONS. */
-const EMOTE_CLIPS = EMOTE_PATTERNS;
-/** Cử động tự dựng cho model chưa có động tác đi/chạy: nhún, lắc lư, nghiêng người. */
-const PROC_HOP = 0.13;
-const PROC_WADDLE = 0.11;
-const PROC_LEAN = 0.12;
-const PROC_SQUASH = 0.05;
-const PROC_BREATHE = 0.015;
-
-/**
- * Chỗ gắn model .glb: tự co giãn về chiều cao chuẩn, đặt chân chạm đất, chạy animation
- * đứng / đi / chạy / cảm xúc nếu file có. Model chưa có khung xương thì tự nhún nhảy khi chạy.
- */
-function createCustomModelSlot(parent) {
-  const holder = new THREE.Group();
-  holder.name = 'CustomModel';
-  parent.add(holder);
-  const top = new THREE.Object3D();
-  holder.add(top);
-  let model = null;
-  let mixer = null;
-  let actions = {};
-  let emoteActions = {};
-  let playing = null;
-  let emoteAction = null;
-  const box = new THREE.Box3();
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-
-  function pick(clips, re) {
-    return clips.find((c) => re.test(c.name)) ?? null;
-  }
-
-  function set(next) {
-    if (model) holder.remove(model);
-    mixer?.stopAllAction();
-    model = null;
-    mixer = null;
-    actions = {};
-    emoteActions = {};
-    playing = null;
-    emoteAction = null;
-    holder.position.set(0, 0, 0);
-    holder.rotation.set(0, 0, 0);
-    holder.scale.set(1, 1, 1);
-    if (!next?.scene) return;
-
-    model = next.scene;
-    model.updateMatrixWorld(true);
-    box.setFromObject(model);
-    box.getSize(size);
-    const scale = size.y > 0 ? CUSTOM_MODEL_HEIGHT / size.y : 1;
-    model.scale.multiplyScalar(scale);
-    model.updateMatrixWorld(true);
-    box.setFromObject(model);
-    box.getCenter(center);
-    model.position.x -= center.x;
-    model.position.z -= center.z;
-    model.position.y -= box.min.y;
-    holder.add(model);
-    top.position.set(0, CUSTOM_MODEL_HEIGHT * 0.85, 0);
-
-    // Bỏ clip không khớp khung xương của model (vd file động tác của nhân vật khác).
-    const clips = (next.animations ?? []).filter((clip) => bindsTo(model, clip));
-    if (!clips.length) return;
-    // Game tự di chuyển nhân vật → bỏ phần "bước tới" có sẵn trong động tác (tránh giật lùi khi lặp lại).
-    clips.forEach(removeRootDrift);
-    mixer = new THREE.AnimationMixer(model);
-    const found = Object.fromEntries(Object.entries(LOCOMOTION_CLIPS).map(([k, re]) => [k, pick(clips, re)]));
-    const used = new Set(Object.values(found).filter(Boolean));
-    // Không có clip nào mang tên đứng/đi/chạy → coi clip đầu tiên là "đứng yên".
-    found.idle ??= used.size ? null : clips[0];
-    found.walk ??= found.run;
-    found.run ??= found.walk;
-    for (const [key, clip] of Object.entries(found)) if (clip) actions[key] = mixer.clipAction(clip);
-    for (const [name, re] of Object.entries(EMOTE_CLIPS)) {
-      const clip = clips.find((c) => re.test(c.name) && !used.has(c));
-      if (clip) {
-        const action = mixer.clipAction(clip);
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-        emoteActions[name] = action;
-      }
-    }
-    mixer.addEventListener('finished', (e) => {
-      if (e.action !== emoteAction) return;
-      emoteAction.fadeOut(ANIM_FADE_SEC);
-      emoteAction = null;
-      const back = playing;
-      playing = null;
-      if (back) play(Object.keys(actions).find((k) => actions[k] === back) ?? 'idle');
-    });
-    play('idle');
-  }
-
-  function play(key) {
-    const action = actions[key] ?? actions.idle;
-    if (!action) {
-      // Không có clip đứng yên: dừng động tác đi khi đứng lại.
-      if (playing && !emoteAction) playing.fadeOut(ANIM_FADE_SEC);
-      playing = null;
-      return;
-    }
-    if (action === playing) return;
-    action.reset().fadeIn(ANIM_FADE_SEC).play();
-    if (!emoteAction) playing?.fadeOut(ANIM_FADE_SEC);
-    playing = action;
-  }
-
-  /** Chạy clip cảm xúc nếu file có; trả về true nếu đã chạy (khi đó không cần nhún/xoay thay thế). */
-  function playEmote(name) {
-    const action = emoteActions[name];
-    if (!action) return false;
-    emoteAction?.fadeOut(ANIM_FADE_SEC);
-    playing?.fadeOut(ANIM_FADE_SEC);
-    action.reset().fadeIn(ANIM_FADE_SEC).play();
-    emoteAction = action;
-    return true;
-  }
-
-  function update(delta, locomotion, stepPhase, elapsed) {
-    if (!model) return;
-    if (mixer) {
-      if (!emoteAction) play(locomotion >= RUN_THRESHOLD ? 'run' : locomotion > 0 ? 'walk' : 'idle');
-      mixer.update(delta);
-    }
-    // Model chưa có động tác đi/chạy: tự nhún, lắc lư, nghiêng người cho có cảm giác chạy.
-    if (actions.walk) return;
-    const k = Math.min(1.5, locomotion);
-    const step = Math.sin(stepPhase);
-    if (k > 0) {
-      holder.position.y = Math.abs(step) * PROC_HOP * k;
-      holder.rotation.z = step * PROC_WADDLE * k;
-      holder.rotation.x = PROC_LEAN * k;
-      const squash = 1 - Math.abs(Math.cos(stepPhase)) * PROC_SQUASH * k;
-      holder.scale.set(2 - squash, squash, 2 - squash);
-    } else {
-      holder.position.y *= 0.8;
-      holder.rotation.z *= 0.8;
-      holder.rotation.x *= 0.8;
-      const breathe = 1 + Math.sin(elapsed * 2.2) * PROC_BREATHE;
-      holder.scale.set(2 - breathe, breathe, 2 - breathe);
-    }
-  }
-
-  return { set, update, playEmote, top, active: () => Boolean(model) };
-}
-
-/**
- * Động tác không "tại chỗ" (root motion): xương hông trôi dần về phía trước rồi nhảy về chỗ cũ
- * khi lặp → nhân vật giật lùi. Trừ đi phần trôi tuyến tính theo chiều ngang (x, z) của mọi track
- * vị trí; nhún lên xuống (y) và lắc lư qua lại (có đầu–cuối trùng nhau) được giữ nguyên.
- * Gọi nhiều lần vẫn an toàn (lần sau không còn gì để trừ).
- */
-function removeRootDrift(clip) {
-  for (const track of clip.tracks) {
-    if (!track.name.endsWith('.position') || track.times.length < 2) continue;
-    const v = track.values;
-    const last = v.length - 3;
-    const dx = v[last] - v[0];
-    const dz = v[last + 2] - v[2];
-    if (dx === 0 && dz === 0) continue;
-    const t0 = track.times[0];
-    const span = track.times[track.times.length - 1] - t0 || 1;
-    for (let i = 0, k = 0; i < v.length; i += 3, k++) {
-      const f = (track.times[k] - t0) / span;
-      v[i] -= dx * f;
-      v[i + 2] -= dz * f;
-    }
-  }
-}
-
-/** Clip có điều khiển được ít nhất một bộ phận của model không (so tên xương / node). */
-function bindsTo(model, clip) {
-  return clip.tracks.some((track) => {
-    const { nodeName } = THREE.PropertyBinding.parseTrackName(track.name);
-    return Boolean(THREE.PropertyBinding.findNode(model, nodeName));
-  });
 }
 
 /** Cảm xúc chỉ cử động tay/đầu (Kỳ lân dựng sẵn) → model tải lên lắc cả người thay thế. */

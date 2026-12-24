@@ -37,7 +37,7 @@ export const ANIMATION_SLOTS = [
 
 /**
  * Nhận ra động tác theo tên clip trong file .glb (Tripo, Mixamo…): tên chuẩn = id ô, hoặc chữ thường gặp.
- * Dùng chung cho game (scene/mascot.js) và trang quản trị (đoán sẵn ô khi kiểm tra file).
+ * Dùng chung cho game (scene/customModel.js) và trang quản trị (đoán sẵn ô khi kiểm tra file).
  */
 export const CLIP_PATTERNS = {
   idle: /^idle$|idle|stand|breath/i,
@@ -53,3 +53,6 @@ export const CLIP_PATTERNS = {
   cool: /^cool$|cool|pose|flex/i,
   bored: /^bored$|bored|yawn/i,
 };
+
+/** Clip đi thong thả trong file (không bắt buộc, không cần gán ô): game tự dùng khi đi chậm, vd tham quan Trường VA. */
+export const SLOW_WALK_PATTERN = /^walk[-_ ]?slow$|stroll/i;

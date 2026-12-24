@@ -5,6 +5,7 @@ import { friendlyError, getSchoolRooms, onProgressChange, visitSchoolRoom } from
 import { loadJSON, saveJSON } from '../game/storage.js';
 import { lockNameTagFov } from '../scene/nameTag.js';
 import { createSchool } from '../scene/school.js';
+import { createSpring, turnTo } from '../scene/spring.js';
 import {
   EYE_HEIGHT,
   MIN_RADIUS,
@@ -68,8 +69,6 @@ const STOP_MIN_SPEED = 0.45;
 const ORBIT_MAX = 70;
 const ORBIT_MIN_SPEED = 1.3;
 const ORBIT_DECEL = 2.5;
-/** Một bước chân dài chừng này (đơn vị) — khớp nhịp chân trong mascot.js (π · tốc độ đi / nhịp bước). */
-const STEP_EVERY = (Math.PI * EXPLORE.WALK_SPEED) / 9;
 /**
  * Quay người tại chỗ bằng những bước nhỏ (chân vẫn bước, nhanh nhất TURN_STEP_LOCO) với tốc độ quay TURN_RATE;
  * quay xong khi còn lệch ≤ TURN_DONE radian, lâu nhất TURN_MAX_SEC giây. Sắp đi tới cửa thì còn lệch ≤ TURN_WALK
@@ -476,6 +475,14 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
   /** Vận tốc camera đang tự quay (độ/giây) / phóng (1/giây) — xem aim(); `glide`: vừa tới nơi, camera đang lướt nốt. */
   const aimVel = { yaw: 0, pitch: 0, zoom: 0 };
   let glide = false;
+  /** Kỳ lân đang tự đi (walkFx) trong khung hình này → bàn chân chạm đất thì có tiếng bước. */
+  let stepSound = false;
+  /** Quay người êm như lò xo; khung hình nào không quay thì lần sau quay lại từ đứng yên. */
+  const turning = createSpring();
+  let turned = false;
+  mascot.onStep(() => {
+    if (stepSound) sfx.step();
+  });
   const saved = loadJSON(STORE_KEY);
   let lastSpot = typeof saved === 'string' && spotById(saved) ? saved : SCHOOL_START;
   const tmp = { x: 0, z: 0 };
@@ -490,14 +497,15 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
   /** Xoay Kỳ lân dần về hướng `target` (radian, như rotation.y); trả về góc còn lệch (radian, ≥ 0). */
   function turnMascot(target, delta, speed = 10) {
     const r = mascot.object.rotation;
-    r.y += angleGap(target, r.y) * Math.min(1, delta * speed);
+    r.y = turnTo(turning, r.y, target, 2 * speed, delta);
+    turned = true;
     return Math.abs(angleGap(target, r.y));
   }
 
   /** Quay tại chỗ bằng những bước nhỏ (chân bước theo góc còn phải quay); trả về góc còn lệch. */
   function turnInPlace(target, delta) {
     const left = turnMascot(target, delta, TURN_RATE);
-    mascot.setLocomotion(Math.min(TURN_STEP_LOCO, left / 1.2));
+    mascot.setLocomotion(Math.min(TURN_STEP_LOCO, left / 1.2), true);
     return left;
   }
 
@@ -598,16 +606,13 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
   }
 
   /**
-   * Chân bước đều theo tốc độ `speed`; tiếng bước chân sau mỗi STEP_EVERY đơn vị đường (`dist`: quãng vừa đi). Quãng
-   * Kỳ lân tự đi cũng được tính km, câu hỏi dọc đường như khi tự chạy trên đảo.
+   * Chân bước đều theo tốc độ `speed` (`dist`: quãng vừa đi), có tiếng mỗi khi bàn chân chạm đất. Quãng Kỳ lân tự đi
+   * cũng được tính km, câu hỏi dọc đường như khi tự chạy trên đảo.
    */
-  function walkFx(m, speed, dist) {
+  function walkFx(speed, dist) {
     mascot.setLocomotion(speed / EXPLORE.WALK_SPEED);
     explore.addWalked(dist);
-    m.stepAcc += dist;
-    if (m.stepAcc < STEP_EVERY) return;
-    m.stepAcc -= STEP_EVERY;
-    sfx.step();
+    stepSound = true;
   }
 
   function refreshPill() {
@@ -839,7 +844,6 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
       speed,
       limits,
       face: pathHeading(path, yawToRotation(exit.yaw)),
-      stepAcc: STEP_EVERY * 0.6,
       /** Đã bước qua ngưỡng cửa bao xa (đơn vị) và nửa đầu hoà ảnh kéo dài bao lâu (giây). */
       d: 0,
       halfSec: THROUGH_SEC,
@@ -919,7 +923,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
       const face = pathAt(m.path, m.s, tmp);
       setLocal(tmp.x, tmp.z);
       if (m.path.total > 0.05) turnMascot(face, dt);
-      walkFx(m, v, moved);
+      walkFx(v, moved);
       if (step < room) {
         aimWalk(delta, m);
         return;
@@ -965,7 +969,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
       const p = polar(m.exit.yaw, m.exit.r + m.d);
       setLocal(p.x, p.z, stairs ? m.plan.climb * STAIR_RISE * k : 0);
       turnMascot(yawToRotation(m.exit.yaw), dt);
-      walkFx(m, v, v * dt);
+      walkFx(v, v * dt);
       stage.fadeIn(smooth(0.5 * k), m.plan.align);
       aimAtMascot(delta, lerp(1, THROUGH_ZOOM, smooth(k)));
       if (k >= 1) swapToTarget();
@@ -985,7 +989,7 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
       setLocal(tmp.x, tmp.z, lift);
       if (m.s < m.path.total) {
         turnMascot(face, dt);
-        walkFx(m, v, moved);
+        walkFx(v, moved);
       } else if (m.fade < 1) {
         turnInPlace(faceCameraYaw(), dt);
       } else {
@@ -1256,6 +1260,9 @@ export function setupSchool({ scene, world, island, mascot, explore, rewards, fx
 
   // ── Mỗi khung hình ───────────────────────────────────────────────────
   function update(delta, elapsed) {
+    stepSound = false;
+    if (!turned) turning.velocity = 0;
+    turned = false;
     stage.update(delta, elapsed, world.camera, player);
     if (!inside || busy) return;
     if (!inSchool(player.x, player.z)) {

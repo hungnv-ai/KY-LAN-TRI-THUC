@@ -127,6 +127,7 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
   mascot.onEmote((name) => mp.sendEmote(name));
 
   let lastXp = getState().xp;
+  let lastHeading = 0; // hướng mặt ở khung hình trước
   /** Gọi khi đổi trang phục / lên hạng / đổi tên để cập nhật bảng tên & báo người khác. */
   function notifyProfileChanged() {
     refreshMyTag();
@@ -190,10 +191,12 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
 
   function update(delta, elapsed) {
     const pos = mascot.object.position;
-    mp.sendMotion(
-      { x: round2(pos.x), z: round2(pos.z), ry: round2(mascot.object.rotation.y), s: isMoving() ? 1 : 0, m: getMount?.() ?? null },
-      isMoving(),
-    );
+    const moving = isMoving();
+    // Đứng yên mà còn đang quay người thì vẫn gửi, để người khác thấy quay đúng hướng.
+    const heading = round2(mascot.object.rotation.y);
+    const turning = heading !== lastHeading;
+    lastHeading = heading;
+    mp.sendMotion({ x: round2(pos.x), z: round2(pos.z), ry: heading, s: moving ? 1 : 0, m: getMount?.() ?? null }, moving || turning);
     remote.update(delta, elapsed, world.controls.target);
     myTag.update(elapsed);
     mySticker.update(delta);

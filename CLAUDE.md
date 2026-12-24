@@ -64,7 +64,8 @@ src/
     pets.js           # 8 thú cưng + thông số dựng hình (look) + tỉ lệ nở
     events.js         # sự kiện theo mùa: 20/11, Noel, Tết (lịch MM-DD hoặc `ranges` từng năm cho Tết âm lịch, thiệp,
                       #   câu hỏi, kiểu trang trí `decor`) + activeEventId(), eventRange(), findCard()
-    characters.js     # nhân vật dựng sẵn Kỳ lân Nam / Nữ + ô động tác (ANIMATION_SLOTS) + nhận diện tên clip (CLIP_PATTERNS)
+    characters.js     # nhân vật dựng sẵn Kỳ lân Nam / Nữ + ô động tác (ANIMATION_SLOTS) + nhận diện tên clip (CLIP_PATTERNS,
+                      #   SLOW_WALK_PATTERN: clip `walk_slow` đi thong thả, game tự dùng)
     school.js         # Trường VA thật theo tour VR360: 10 khu, 14 sơ đồ tầng (ảnh thật), 91 điểm chụp 360° (mã ảnh,
                       #   vị trí trên sơ đồ, hướng bắc, mũi tên nối điểm — cầu thang nối tầng, sàn trống `free` quanh chỗ
                       #   đặt máy), SCHOOL_VISIT_ROOMS (tính thưởng), SCHOOL_GUIDE (lời Kỳ lân giới thiệu từng nơi)
@@ -116,20 +117,24 @@ src/
     wildlife.js       # động vật: bướm, thỏ & hươu (chạy trốn khi chạy nhanh tới gần; đi chậm thì cho ăn được), vịt, cua
     mounts.js         # thú cưỡi gắn dưới chân Kỳ lân: ván trượt VA, mây thần (dùng chung geometry)
     treasure.js       # kho báu ẩn: chọn chỗ giấu theo ngày (treasureSpot) + rương lấp lánh nửa vùi
+    spring.js         # lò xo tắt dần tới hạn (springTo, turnTo): nhịp bước, quay người, nghiêng người, bám vị trí êm
     movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt, setSpeedScale (đi chậm trong trường);
                       #   update(…, steer = false) khi nơi khác đang tự điều khiển Kỳ lân (không giành hướng mặt)
     pickups.js        # xu vàng rơi & hộp quà bất ngờ (hiển thị + phát hiện nhặt); setArea: rơi trong vùng riêng (nơi đang
                       #   đứng trong Trường VA: vài xu, cột sáng thấp), null = khắp đảo
     mascot.js         # Kỳ lân VA: lắp ráp thân/đầu, nét mặt, tư thế, emote(), setMood(),
-                      #   setVariant('male'|'female'), setCustomModel(glb) (model 3D tải lên + animation đứng/đi/chạy/cảm xúc,
-                      #   thiếu animation → tự nhún nhảy)
+                      #   setVariant('male'|'female'), setCustomModel(glb) (model 3D tải lên → customModel.js),
+                      #   onStep (bàn chân chạm đất), setLocomotion(speed, inPlace: bước tại chỗ để quay người)
+    customModel.js    # phát động tác model 3D tải lên thật mượt: nhịp chân theo tốc độ thật (không trượt chân), hoà đứng /
+                      #   đi thong thả / đi / chạy, cảm xúc tách theo vùng (vừa đi vừa vẫy tay), giữ dáng khi suy nghĩ,
+                      #   nghiêng vào cua, quay tại chỗ thì nhấc chân; thiếu động tác đi → tự nhún nhảy
     mascotParts.js    # dựng chi tiết: bờm lửa cánh hoa, sừng, mắt/miệng nhiều kiểu, tay, huy hiệu, nét Kỳ lân Nữ
     emotes.js         # bộ cảm xúc theo sticker (wave, happy, cheer, oops, think, cry, faint, cool, bored)
     outfits.js        # dựng & gắn trang phục 3D theo item.model
     fx.js             # hạt hiệu ứng (xu, sao, vòng sáng) dùng pool
     nameTag.js        # bảng tên trên đầu: "Họ và tên (Google) - Hạng" / phòng ban, dải màu Nhà, huy hiệu mốc
                       #   (lockNameTagFov: giữ cỡ như trên đảo khi camera nhìn rộng trong Trường VA)
-    remotePlayers.js  # Kỳ lân người khác: nội suy, LOD theo khoảng cách
+    remotePlayers.js  # Kỳ lân người khác: bám vị trí bằng lò xo, chân bước theo đúng tốc độ, LOD theo khoảng cách
     quality.js        # tự giảm/tăng chất lượng theo FPS
     stickerBubble.js  # bong bóng sticker cạnh đầu Kỳ lân
     pets.js           # thú cưng chibi dựng bằng code + đi theo chủ
@@ -209,7 +214,8 @@ src/
     main.js           # đăng nhập, khung sidebar, điều hướng theo #hash, nhận quyền admin đầu tiên
     api.js / widgets.js / charts.js / admin.css
     glbCompress.js    # nén .glb / tách động tác / kiểm tra file (xương, clip) trước khi tải lên (gltf-transform + meshoptimizer, tải lười)
-    pages/            # dashboard, questions (CSV), players (vai trò), bell (Rung Chuông Vàng), characters (tải .glb),
+    modelFile.js      # file .glb quản trị chọn: kiểm tra, nén nếu nặng, tự gán động tác trong file vào ô theo tên
+    pages/            # dashboard, questions (CSV), players (vai trò), bell (Rung Chuông Vàng), characters (tải / thay .glb),
                       #   vouchers (+ danh mục quà), settings (+ bật/tắt bảo trì, sự kiện)
 ```
 
@@ -235,7 +241,8 @@ src/
      nếu là `model` mới). Mỗi slot chỉ mặc một món; `createWardrobe().equip` tự gỡ món cũ.
    - File `.glb` chỉ tải qua `scene/loader.js`; không tạo `GLTFLoader` ở nơi khác.
    - Nhân vật: Kỳ lân Nam/Nữ là biến thể dựng bằng code (`setVariant`); nhân vật 3D tải lên gắn qua
-     `setCustomModel` (ẩn Kỳ lân dựng sẵn → trang phục/nét mặt không hiện trên model này).
+     `setCustomModel` (ẩn Kỳ lân dựng sẵn → trang phục/nét mặt không hiện trên model này). Clip đi / chạy là "đi tại
+     chỗ", pha 0 = bàn chân trái chạm đất, tốc độ gốc của clip khớp `GAIT_SPEEDS` trong `customModel.js`.
 6. **Logic game tách khỏi giao diện.** `game/*` không đụng DOM/Three.js; UI gọi API của
    `game/progress.js`. GĐ2 chuyển tính điểm sang server nhưng giữ nguyên API đó.
 7. **Vòng lặp duy nhất:** chỉ có `renderer.setAnimationLoop` trong `main.js`. Module cần
