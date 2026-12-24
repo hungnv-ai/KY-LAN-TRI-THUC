@@ -115,9 +115,11 @@ src/
     nature.js         # cây cối (InstancedMesh: tán tròn, thông, anh đào, lá vàng, dừa), bụi, đá, nấm, cỏ cao + điểm nhấn:
                       #   hồ sen, cối xay gió, khu cắm trại, chòi nghỉ, vườn đá tre, hải đăng, dù bãi biển
     wildlife.js       # động vật: bướm, thỏ & hươu (chạy trốn khi chạy nhanh tới gần; đi chậm thì cho ăn được), vịt, cua
-    mounts.js         # thú cưỡi gắn dưới chân Kỳ lân: ván trượt VA, mây thần (dùng chung geometry)
+    mounts.js         # thú cưỡi gắn dưới chân Kỳ lân: ván trượt VA, mây thần (dùng chung geometry); vào cua thì cả người
+                      #   và ván cùng nghiêng
     treasure.js       # kho báu ẩn: chọn chỗ giấu theo ngày (treasureSpot) + rương lấp lánh nửa vùi
-    spring.js         # lò xo tắt dần tới hạn (springTo, turnTo): nhịp bước, quay người, nghiêng người, bám vị trí êm
+    spring.js         # lò xo tắt dần tới hạn (springTo, turnTo): nhịp bước, quay người, nghiêng người, bám vị trí êm;
+                      #   createTurnMeter: đo tốc độ quay người
     movement.js       # điều khiển nhân vật theo hướng camera, va chạm, quay mặt, setSpeedScale (đi chậm trong trường);
                       #   update(…, steer = false) khi nơi khác đang tự điều khiển Kỳ lân (không giành hướng mặt)
     pickups.js        # xu vàng rơi & hộp quà bất ngờ (hiển thị + phát hiện nhặt); setArea: rơi trong vùng riêng (nơi đang

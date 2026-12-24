@@ -55,3 +55,28 @@ export function turnTo(spring, current, target, omega, delta) {
   springTo(spring, current + Math.atan2(Math.sin(target - current), Math.cos(target - current)), omega, delta);
   return spring.value;
 }
+
+/** Quay quá mức này (radian) trong một khung hình là "đặt lại hướng", không phải quay người. */
+const YAW_JUMP = 1.2;
+
+/**
+ * Đo tốc độ quay quanh trục đứng của một vật, theo hướng thật trong thế giới (kể cả khi nhóm cha mới là thứ đang quay).
+ *
+ * @param {import('three').Object3D} object
+ * @returns {{ rate: (delta: number) => number, reset: () => void }} `rate`: gọi mỗi khung hình, trả về rad/giây
+ */
+export function createTurnMeter(object) {
+  let last = null;
+  return {
+    rate(delta) {
+      const e = object.matrixWorld.elements;
+      const yaw = Math.atan2(e[8], e[10]);
+      const diff = last === null ? 0 : Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
+      last = yaw;
+      return delta > 0 && Math.abs(diff) < YAW_JUMP ? diff / delta : 0;
+    },
+    reset() {
+      last = null;
+    },
+  };
+}

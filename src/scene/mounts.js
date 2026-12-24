@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createSpring, createTurnMeter, resetSpring, springTo } from './spring.js';
 
 /** Kỳ lân được nâng lên bao nhiêu (m) khi đứng trên từng loại thú cưỡi. */
 const LIFT = { board: 0.2, cloud: 0.5 };
 const WHEEL_RADIUS = 0.06;
 const BOARD_LENGTH = 0.95;
 const CLOUD_BOB = 0.06;
+/** Nghiêng cả người và ván vào khúc cua: radian cho mỗi (rad/giây × m/giây), tối đa LEAN_MAX. */
+const LEAN_GAIN = 0.0035;
+const LEAN_MAX = 0.2;
+const LEAN_OMEGA = 8;
 const COLORS = { deck: '#C8102E', stripe: '#F2C230', wheel: '#2B2B2B', truck: '#B8BCC4', cloud: '#FFFFFF', cloudShade: '#DCE9FF' };
 
 /** Geometry & material dùng chung cho mọi Kỳ lân (mình + người khác) — không dispose. */
@@ -92,7 +97,7 @@ function buildCloud(s) {
 /**
  * Thú cưỡi gắn dưới chân một Kỳ lân (của mình hoặc người khác): ván trượt VA / mây thần.
  *
- * @param {{ anchors: { Root: THREE.Object3D }, setLift: (y: number) => void }} mascot
+ * @param {{ anchors: { Root: THREE.Object3D }, setLift: (y: number, lean?: number) => void }} mascot
  * @returns {{ set: (id: string | null) => void, current: () => string | null,
  *   update: (delta: number, elapsed: number, speed: number) => void, dispose: () => void }}
  *   `speed` = tốc độ đang đi (m/s) để bánh xe quay / ván nghiêng.
@@ -101,6 +106,8 @@ export function createMountRig(mascot) {
   shared ??= buildShared();
   let id = null;
   let obj = null;
+  const lean = createSpring();
+  const turnMeter = createTurnMeter(mascot.anchors.Root);
 
   function set(next) {
     const want = LIFT[next] !== undefined ? next : null;
@@ -109,19 +116,24 @@ export function createMountRig(mascot) {
     id = want;
     obj = id === 'board' ? buildBoard(shared) : id === 'cloud' ? buildCloud(shared) : null;
     if (obj) mascot.anchors.Root.add(obj);
+    resetSpring(lean, 0);
+    turnMeter.reset();
     mascot.setLift(id ? LIFT[id] : 0);
   }
 
   function update(delta, elapsed, speed) {
     if (!obj) return;
+    springTo(lean, THREE.MathUtils.clamp(-turnMeter.rate(delta) * speed * LEAN_GAIN, -LEAN_MAX, LEAN_MAX), LEAN_OMEGA, delta);
+    obj.rotation.z = lean.value;
     if (id === 'board') {
       for (const w of obj.userData.wheels) w.rotation.x += (speed / WHEEL_RADIUS) * delta;
       obj.rotation.x = -Math.min(0.08, speed * 0.008);
+      mascot.setLift(LIFT.board, lean.value);
     } else {
       const bob = Math.sin(elapsed * 2.4) * CLOUD_BOB;
       obj.position.y = bob;
       obj.rotation.y = Math.sin(elapsed * 0.7) * 0.15;
-      mascot.setLift(LIFT.cloud + bob);
+      mascot.setLift(LIFT.cloud + bob, lean.value);
     }
   }
 

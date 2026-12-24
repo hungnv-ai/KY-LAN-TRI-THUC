@@ -99,7 +99,7 @@ const IDLE_BORED_SEC = 28;
  *   emote: (name: keyof typeof EMOTES) => void,
  *   setMood: (name: keyof typeof EMOTES | null) => void,
  *   setLocomotion: (speed: number, inPlace?: boolean) => void,
- *   setLift: (y: number) => void,
+ *   setLift: (y: number, lean?: number) => void,
  *   onEmote: (fn: (name: string) => void) => () => void,
  *   onStep: (fn: () => void) => () => void,
  *   headWorldPosition: (target?: THREE.Vector3) => THREE.Vector3,
@@ -167,6 +167,7 @@ export function createMascot() {
   let inPlace = false; // đang bước tại chỗ để quay người, không đi tới
   let stepPhase = 0;
   let lift = 0; // nâng cả người lên (đứng trên ván trượt / mây)
+  let rideLean = 0; // nghiêng cả người vào khúc cua khi đang cưỡi
   const props = createPropLayer(head);
 
   const emoteListeners = new Set();
@@ -219,8 +220,9 @@ export function createMascot() {
     arms.L.rotation.set(pose.armL[0], 0, pose.armL[1] + breathe * 0.03);
     arms.R.rotation.set(pose.armR[0], 0, pose.armR[1] - breathe * 0.03);
     head.rotation.set(pose.head[0] + Math.sin(elapsed * 0.9) * 0.03, 0, pose.head[1] + Math.sin(elapsed * 1.1) * 0.04);
-    bounce.position.set(0, lift, 0);
-    bounce.rotation.set(0, 0, 0);
+    // Đang cưỡi mà vào cua: người và ván cùng nghiêng quanh chỗ chạm đất.
+    bounce.position.set(-Math.sin(rideLean) * lift, Math.cos(rideLean) * lift, 0);
+    bounce.rotation.set(0, 0, rideLean);
 
     // Chuyển động riêng của cảm xúc.
     const byClip = current ? current.clip : mood && custom.active() && custom.hasClip(mood);
@@ -277,9 +279,15 @@ export function createMascot() {
       stepListeners.add(fn);
       return () => stepListeners.delete(fn);
     },
-    /** Nâng cả người Kỳ lân lên `y` mét (đứng trên thú cưỡi). @param {number} y */
-    setLift(y) {
+    /**
+     * Nâng cả người Kỳ lân lên (đứng trên thú cưỡi).
+     * @param {number} y mét
+     * @param {number} [lean] nghiêng sang bên khi vào cua (radian)
+     */
+    setLift(y, lean = 0) {
       lift = y;
+      rideLean = lean;
+      custom.setRiding(y > 0);
     },
     /**
      * @param {number} speed 0 = đứng, 1 = đi bộ, >1 = chạy

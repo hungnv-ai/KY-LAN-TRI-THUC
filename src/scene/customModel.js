@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EXPLORE } from '../config.js';
 import { CLIP_PATTERNS, SLOW_WALK_PATTERN } from '../data/characters.js';
-import { createSpring, resetSpring, springTo } from './spring.js';
+import { createSpring, createTurnMeter, resetSpring, springTo } from './spring.js';
 
 /**
  * Nhân vật 3D tải lên (.glb): tự co giãn về chiều cao chuẩn, đặt chân chạm đất và phát động tác MƯỢT:
@@ -50,8 +50,6 @@ const ROLL_MAX = 0.13;
 /** Đổ người theo gia tốc (locomotion mỗi giây): tới khi lấy đà, ngả ra khi hãm. */
 const PITCH_GAIN = 0.02;
 const PITCH_MAX = 0.09;
-/** Quay quá mức này trong một khung hình là "đặt lại hướng", không phải quay người. */
-const YAW_JUMP = 1.2;
 
 // ── Cảm xúc ───────────────────────────────────────────────────────────────
 const FADE_IN_SEC = 0.2;
@@ -85,14 +83,21 @@ const HEAD_RE = /neck|head/i;
 const ARM_RE = /shoulder|clavicle|arm(?!ature)|hand/i;
 
 /**
+ * Tỉ lệ + vị trí đã đo của từng file, theo hình khối đầu tiên trong model (các bản sao dùng chung hình khối). Đo model có
+ * xương phải duyệt mọi đỉnh → chỉ đo một lần, bạn khác xuất hiện thì không bị khựng.
+ */
+const fits = new WeakMap();
+
+/**
  * @param {THREE.Object3D} parent nhóm gắn model vào
  * @param {{ onStep?: () => void }} [opts] `onStep`: mỗi lần một bàn chân chạm đất khi đang đi / chạy
  * @returns {{
  *   set: (model: { scene: THREE.Object3D, animations?: THREE.AnimationClip[] } | null) => void,
  *   update: (delta: number, locomotion: number, stepPhase: number, elapsed: number) => void,
- *   playEmote: (name: string) => boolean, setMood: (name: string | null) => void,
+ *   playEmote: (name: string) => boolean, setMood: (name: string | null) => void, setRiding: (on: boolean) => void,
  *   hasClip: (name: string) => boolean, walks: () => boolean, active: () => boolean, top: THREE.Object3D,
- * }} `playEmote` trả về false nếu file không có động tác đó; `walks`: file có động tác đi
+ * }} `playEmote` trả về false nếu file không có động tác đó; `walks`: file có động tác đi; `setRiding`: đang đứng trên ván
+ *   trượt / mây (quay người thì chân vẫn đứng yên)
  */
 export function createCustomModelSlot(parent, { onStep } = {}) {
   const holder = new THREE.Group();
@@ -123,14 +128,11 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
   const roll = createSpring();
   const pitch = createSpring();
   let closing = null; // pha khép chân đang bước nốt tới (null = đang đi)
+  let riding = false; // đứng trên ván trượt / mây: quay người không nhấc chân
+  const turnMeter = createTurnMeter(holder);
   let idleTime = 0;
-  let lastYaw = null;
   /** Phần còn lại cho đứng / đi / chạy ở từng vùng, sau khi cảm xúc đã chiếm. */
   const free = [1, 1, 1];
-
-  const box = new THREE.Box3();
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
 
   function set(next) {
     if (model) holder.remove(model);
@@ -147,7 +149,7 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
     resetSpring(stepping, CLOSED_PHASE);
     closing = CLOSED_PHASE;
     idleTime = 0;
-    lastYaw = null;
+    turnMeter.reset();
     free.fill(1);
     holder.position.set(0, 0, 0);
     holder.rotation.set(0, 0, 0);
@@ -155,7 +157,7 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
     if (!next?.scene) return;
 
     model = next.scene;
-    fitModel();
+    fitModel(model);
     holder.add(model);
     top.position.set(0, MODEL_HEIGHT * 0.85, 0);
 
@@ -191,20 +193,6 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
       const clip = clips.find((c) => re.test(c.name) && !used.has(c));
       if (clip) emoteClips[name] = clip;
     }
-  }
-
-  /** Co giãn về chiều cao chuẩn, đứng giữa gốc toạ độ, chân chạm đất. */
-  function fitModel() {
-    model.updateMatrixWorld(true);
-    box.setFromObject(model);
-    box.getSize(size);
-    if (size.y > 0) model.scale.multiplyScalar(MODEL_HEIGHT / size.y);
-    model.updateMatrixWorld(true);
-    box.setFromObject(model);
-    box.getCenter(center);
-    model.position.x -= center.x;
-    model.position.z -= center.z;
-    model.position.y -= box.min.y;
   }
 
   // ── Clip chia theo vùng cơ thể ──────────────────────────────────────────
@@ -345,7 +333,7 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
   // ── Đứng / đi / chạy ────────────────────────────────────────────────────
 
   function updateGait(delta, locomotion) {
-    const turn = turnRate(delta);
+    const turn = turnMeter.rate(delta);
     springTo(speed, locomotion, SPEED_OMEGA, delta);
     if (gaits.length) updateSteps(delta, locomotion, turn);
 
@@ -360,7 +348,7 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
   function updateSteps(delta, locomotion, turn) {
     const moving = locomotion > 0;
     const v = Math.max(0, speed.value);
-    const turning = moving ? 0 : clamp01((Math.abs(turn) - TURN_STEP_FROM) / (TURN_STEP_FULL - TURN_STEP_FROM));
+    const turning = moving || riding ? 0 : clamp01((Math.abs(turn) - TURN_STEP_FROM) / (TURN_STEP_FULL - TURN_STEP_FROM));
     const fullStride = MIN_RATE * gaits[0].speed;
     springTo(stride, moving ? Math.min(1, locomotion / fullStride) : turning * TURN_STRIDE, STRIDE_OMEGA, delta);
 
@@ -411,15 +399,6 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
     }
   }
 
-  /** Tốc độ quay người quanh trục đứng (rad/giây), đo từ hướng mặt trong thế giới. */
-  function turnRate(delta) {
-    const e = holder.matrixWorld.elements;
-    const yaw = Math.atan2(e[8], e[10]);
-    const diff = lastYaw === null ? 0 : Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
-    lastYaw = yaw;
-    return delta > 0 && Math.abs(diff) < YAW_JUMP ? diff / delta : 0;
-  }
-
   function update(delta, locomotion, stepPhase, elapsed) {
     if (!model) return;
     if (mixer) {
@@ -460,6 +439,9 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
     update,
     playEmote,
     setMood,
+    setRiding(on) {
+      riding = on;
+    },
     hasClip: (name) => Boolean(emoteClips[name]),
     walks: () => gaits.length > 0,
     active: () => Boolean(model),
@@ -474,6 +456,39 @@ function clamp01(x) {
 function ease(x) {
   const t = clamp01(x);
   return t * t * (3 - 2 * t);
+}
+
+// ── Kích thước ────────────────────────────────────────────────────────────
+
+/** Co giãn về chiều cao chuẩn, đứng giữa gốc toạ độ, chân chạm đất. */
+function fitModel(model) {
+  const key = firstGeometry(model);
+  let fit = fits.get(key);
+  if (!fit) {
+    const box = new THREE.Box3();
+    model.updateMatrixWorld(true);
+    box.setFromObject(model);
+    const height = box.max.y - box.min.y;
+    if (height > 0) model.scale.multiplyScalar(MODEL_HEIGHT / height);
+    model.updateMatrixWorld(true);
+    box.setFromObject(model);
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.x -= center.x;
+    model.position.z -= center.z;
+    model.position.y -= box.min.y;
+    fit = { scale: model.scale.clone(), position: model.position.clone() };
+    if (key) fits.set(key, fit);
+  }
+  model.scale.copy(fit.scale);
+  model.position.copy(fit.position);
+}
+
+function firstGeometry(model) {
+  let geometry = null;
+  model.traverse((o) => {
+    if (o.isMesh) geometry ??= o.geometry;
+  });
+  return geometry;
 }
 
 // ── Đọc khung xương & clip ────────────────────────────────────────────────
