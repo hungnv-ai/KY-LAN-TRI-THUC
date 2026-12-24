@@ -38,6 +38,9 @@ const VIEW_SHIFT_SPEED = 6;
 const TAP_THRESHOLD_PX = 6;
 /** Độ cao mặt bục lúc khởi động — LOOK_AT tính theo vị trí này. */
 const FOLLOW_GROUND_Y = 0.18;
+const DEFAULT_NEAR = 0.1;
+const NEAR_PER_DISTANCE = 0.02;
+const MAX_NEAR = 3;
 const DEFAULT_FAR = 900;
 /**
  * Chế độ "đứng nhìn quanh" (ảnh 360° Trường VA): camera đứng yên tại chỗ đặt máy chụp, kéo để xoay,
@@ -75,7 +78,7 @@ const DEG = Math.PI / 180;
 export function createWorld(container) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, DEFAULT_FAR);
+  const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, DEFAULT_NEAR, DEFAULT_FAR);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -208,6 +211,18 @@ export function createWorld(container) {
     scene.fog.far = Math.max(FOG_FAR, d + 95);
   }
 
+  /**
+   * Camera càng xa càng đẩy mặt cắt gần ra: bộ đệm chiều sâu đủ mịn để cỏ, cát, đường đi (cách nhau vài mm)
+   * không nhấp nháy lẫn vào nhau khi nhìn toàn cảnh đảo.
+   */
+  function updateNear() {
+    const d = look ? 0 : camera.position.distanceTo(controls.target);
+    const near = THREE.MathUtils.clamp(d * NEAR_PER_DISTANCE, DEFAULT_NEAR, MAX_NEAR);
+    if (Math.abs(near - camera.near) < camera.near * 0.15) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+
   // ── Màn chào khi mở game ──────────────────────────────────────────────
   let intro = null;
   function playIntro() {
@@ -269,6 +284,7 @@ export function createWorld(container) {
       updateFly(delta);
     }
     updateFog();
+    updateNear();
     const w = window.innerWidth;
     const hgt = window.innerHeight;
     const desktop = w >= DESKTOP_MIN_WIDTH;

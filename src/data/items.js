@@ -34,6 +34,8 @@ export const ITEMS = [
   { id: 'jacket-trachnhiem', slot: 'jacket', name: 'Áo Trách Nhiệm', price: 120, rarity: 'rare', model: 'jacket', params: { body: '#C49C57', trim: '#F6EFE3' } },
   { id: 'jacket-khaiphong', slot: 'jacket', name: 'Áo Khai Phóng', price: 120, rarity: 'rare', model: 'jacket', params: { body: '#1750B5', trim: '#96B5EA' } },
   { id: 'jacket-trian', slot: 'jacket', name: 'Áo Tri ân đỏ thắm', price: 150, rarity: 'epic', model: 'jacket', event: 'tri-an-2011', params: { body: '#C2185B', trim: '#FFD54F' } },
+  { id: 'jacket-noel', slot: 'jacket', name: 'Áo Noel', price: 150, rarity: 'epic', model: 'santaJacket', event: 'noel', icon: '🎅', params: { body: '#C4161C', trim: '#FFFFFF' } },
+  { id: 'jacket-tet', slot: 'jacket', name: 'Áo gấm Tết', price: 150, rarity: 'epic', model: 'brocadeJacket', event: 'tet', icon: '🧧', params: { body: '#C8102E', trim: '#F2B632' } },
   { id: 'jacket-kimcuong', slot: 'jacket', name: 'Áo Kim Cương', price: 0, rank: 'kimCuong', rarity: 'legendary', model: 'jacket', params: { body: '#EAF4FF', trim: '#63C5FF', sparkle: true } },
 
   // Nón
@@ -42,6 +44,9 @@ export const ITEMS = [
   { id: 'hat-nonla', slot: 'hat', name: 'Nón lá', price: 150, rarity: 'rare', model: 'nonLa', icon: '👒' },
   { id: 'hat-grad', slot: 'hat', name: 'Mũ tốt nghiệp', price: 250, rarity: 'epic', model: 'gradCap', icon: '🎓' },
   { id: 'hat-flower', slot: 'hat', name: 'Vòng hoa Tri ân', price: 120, rarity: 'rare', model: 'flowerCrown', event: 'tri-an-2011', icon: '🌸' },
+  { id: 'hat-santa', slot: 'hat', name: 'Mũ ông già Noel', price: 120, rarity: 'rare', model: 'santaHat', event: 'noel', icon: '🎅' },
+  { id: 'hat-reindeer', slot: 'hat', name: 'Băng đô tuần lộc', price: 150, rarity: 'epic', model: 'antlers', event: 'noel', icon: '🦌' },
+  { id: 'hat-khandong', slot: 'hat', name: 'Khăn đóng', price: 120, rarity: 'rare', model: 'khanDong', event: 'tet', icon: '👳' },
   { id: 'hat-crown', slot: 'hat', name: 'Vương miện vàng', price: 0, rank: 'vang', rarity: 'legendary', model: 'crown', icon: '👑' },
 
   // Kính
@@ -60,10 +65,15 @@ export const ITEMS = [
   { id: 'backpack-none', slot: 'backpack', name: 'Không đeo', price: 0, rarity: 'common', model: null },
   { id: 'backpack-black', slot: 'backpack', name: 'Ba lô đen', price: 0, rank: 'thanhVien', rarity: 'common', model: 'backpack', params: { color: '#222222' } },
   { id: 'backpack-teal', slot: 'backpack', name: 'Ba lô Nhân Ái', price: 100, rarity: 'rare', model: 'backpack', params: { color: '#009082' } },
+  { id: 'backpack-noel', slot: 'backpack', name: 'Túi quà Noel', price: 180, rarity: 'epic', model: 'giftSack', event: 'noel', icon: '🎁' },
+  { id: 'backpack-mai', slot: 'backpack', name: 'Gùi hoa mai', price: 180, rarity: 'epic', model: 'maiBasket', event: 'tet', icon: '🌼' },
 
   // Hiệu ứng
   { id: 'aura-none', slot: 'aura', name: 'Không', price: 0, rarity: 'common', model: null },
   { id: 'aura-petals', slot: 'aura', name: 'Mưa cánh hoa', price: 200, rarity: 'epic', model: 'petals', event: 'tri-an-2011', icon: '🌸' },
+  { id: 'aura-snow', slot: 'aura', name: 'Tuyết rơi', price: 200, rarity: 'epic', model: 'petals', event: 'noel', icon: '❄️', params: { colors: ['#FFFFFF', '#EAF6FF', '#D6ECFF'], round: true, size: 0.045 } },
+  { id: 'aura-mai', slot: 'aura', name: 'Mưa hoa mai', price: 200, rarity: 'epic', model: 'petals', event: 'tet', icon: '🌼', params: { colors: ['#FFD54F', '#FFC107', '#FFE082'] } },
+  { id: 'aura-dao', slot: 'aura', name: 'Mưa hoa đào', price: 200, rarity: 'epic', model: 'petals', event: 'tet', icon: '🌸', params: { colors: ['#F06292', '#F8BBD0', '#EC407A', '#FFFFFF'] } },
   { id: 'aura-legend', slot: 'aura', name: 'Hào quang Huyền Thoại', price: 0, rank: 'huyenThoai', rarity: 'legendary', model: 'aura', icon: '🌟' },
 ];
 

@@ -222,6 +222,25 @@ export const sfx = {
       tone(f * 2, at, 0.5, { type: 'triangle', vol: 0.025 });
     });
   },
+  /** Chuông Giáng sinh leng keng (câu đầu điệp khúc "Jingle Bells"). */
+  jingle() {
+    const NOTES = [[E5, 0], [E5, 1], [E5, 2], [E5, 4], [E5, 5], [E5, 6], [E5, 8], [G5, 9], [C5, 10], [D5, 11.5], [E5, 12]];
+    for (const [f, beat] of NOTES) {
+      tone(f * 2, beat * 0.17, 0.5, { type: 'sine', vol: 0.09 });
+      tone(f * 4, beat * 0.17, 0.25, { type: 'sine', vol: 0.03 });
+    }
+    for (let i = 0; i < 7; i++) shimmer(i * 0.34, 0.12, 0.05);
+  },
+  /** Trống múa lân ngày Tết: "tùng tùng cắc tùng cắc tùng…". */
+  lionDrum() {
+    const BEATS = 'TT.CT.CT.TTCT..TTT';
+    [...BEATS].forEach((b, i) => {
+      if (b === 'T') {
+        tone(150, i * 0.14, 0.24, { type: 'sine', vol: 0.4, slideTo: 62 });
+        tap(i * 0.14, 0.08, 500, 0.3);
+      } else if (b === 'C') tone(1050, i * 0.14, 0.05, { type: 'square', vol: 0.06, slideTo: 700 });
+    });
+  },
   /** Bước sang điểm mới trong Trường VA (ảnh 360°). */
   whoosh() {
     swoosh(0, 0.5, 380, 1500);

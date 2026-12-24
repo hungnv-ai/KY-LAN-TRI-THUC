@@ -134,6 +134,11 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   cùng, người khác nhìn thấy. Đủ bộ → trứng nở ra Xu.
 - **Sự kiện theo mùa — Tuần lễ Tri ân 20/11** (10/11–22/11, BGH bật sớm được): cổng hoa + cánh hoa
   rơi, 3 trang phục giới hạn, thiệp tri ân (cả hai +5 Xu), 14 câu hỏi "Tôn sư trọng đạo".
+- **Sự kiện Noel** (01/12–31/12): đảo phủ tuyết, tuyết rơi, cây thông có đèn, người tuyết, xe tuần lộc, lều tuyết;
+  5 trang phục (Mũ ông già Noel, Băng đô tuần lộc, Áo Noel, Túi quà, Tuyết rơi), 4 thiệp, 13 câu hỏi.
+- **Sự kiện Tết Nguyên đán** (3 tuần trước mùng Một → mùng Mười, theo âm lịch, đã ghi sẵn tới 2031): cây mai, cây đào treo
+  lì xì, cây nêu, mâm bánh chưng, cổng câu đối + trống hội, pháo hoa buổi tối; 5 trang phục (Khăn đóng, Áo gấm, Gùi hoa mai,
+  Mưa hoa mai, Mưa hoa đào), 4 thiệp, 15 câu hỏi.
 - **Rung Chuông Vàng**: BGH hẹn giờ; cả trường cùng trả lời, sai là dừng chân, cả vòng sai thì cứu trợ;
   người trụ lại nhận XP + Xu (+ phiếu quà nếu ≤ 3 người). Ngoại tuyến có trận luyện tập với bạn ảo.
 - **Chọn nhân vật** (Tủ đồ › 🦄 Nhân vật, miễn phí, đổi lúc nào cũng được, người khác cùng thấy):
@@ -163,7 +168,7 @@ không gacha; giới hạn thời gian chơi cho học sinh.
    (xem `docs/HUONG_DAN_TRIEN_KHAI.md` Bước 8).
 
 Việc của người dùng để chạy thật: làm theo `docs/HUONG_DAN_TRIEN_KHAI.md`.
-6. ✅ **Mở rộng**: sticker & ảnh nhóm, đổi quà thật, thú cưng, sự kiện 20/11, Rung Chuông Vàng.
+6. ✅ **Mở rộng**: sticker & ảnh nhóm, đổi quà thật, thú cưng, sự kiện 20/11 · Noel · Tết, Rung Chuông Vàng.
 
 Ý tưởng tiếp theo (chưa làm): huy hiệu + quét QR sự kiện thật, mini-game ở 5 Vùng Đất, loa phát thanh
-BGH, model 3D `.glb` vẽ bởi hoạ sĩ, mở cho học sinh, thêm sự kiện Tết / Trung thu.
+BGH, model 3D `.glb` vẽ bởi hoạ sĩ, mở cho học sinh, thêm sự kiện Trung thu.

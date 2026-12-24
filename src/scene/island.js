@@ -161,9 +161,14 @@ export function setupIsland(scene) {
     for (const fn of animated) fn(elapsed);
   }
 
-  /** Thêm vật cản (cây, đá, hồ…) — dùng bởi scene/nature.js. */
+  /** Thêm vật cản (cây, đá, hồ, đồ trang trí sự kiện…). Trả về hàm gỡ vật cản đó. */
   function addCollider(x, z, r) {
-    colliders.push({ x, z, r, lake: x === LANDMARKS.lake.x && z === LANDMARKS.lake.z });
+    const collider = { x, z, r, lake: x === LANDMARKS.lake.x && z === LANDMARKS.lake.z };
+    colliders.push(collider);
+    return () => {
+      const i = colliders.indexOf(collider);
+      if (i >= 0) colliders.splice(i, 1);
+    };
   }
 
   /** Chỗ (x, z) còn trống: không đè vật cản, không sát cột Vùng Đất. */
@@ -238,6 +243,7 @@ function buildGround(scene) {
     grassGeo,
     new THREE.MeshStandardMaterial({ color: 0xffffff, map: createGrassTexture(), roughness: 1, vertexColors: true }),
   );
+  grass.name = 'grass'; // scene/snowCover.js phủ tuyết lên cỏ dịp Noel
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = 0;
   grass.receiveShadow = true;

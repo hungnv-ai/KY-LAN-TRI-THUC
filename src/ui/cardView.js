@@ -2,7 +2,7 @@ import { h } from './dom.js';
 import { openCustomDialog } from './feedback.js';
 
 /**
- * Mở thiệp tri ân nhận được (hiệu ứng lật thiệp).
+ * Mở thiệp sự kiện nhận được (hiệu ứng lật thiệp).
  *
  * @param {{ card: { icon: string, title: string, colors: string[] }, fromName: string, message?: string | null, eventName?: string }} opts
  * @returns {Promise<void>}

@@ -44,7 +44,7 @@ const settings = {
   PETS: config.PETS_CONFIG,
   BELL: config.BELL,
   PET_CATALOG: PETS.map(({ id, name, rarity, weight }) => ({ id, name, rarity, weight })),
-  EVENTS: EVENTS.map(({ id, name, start, end, cards, cardBonusCoins }) => ({ id, name, start, end, cards: cards.map((c) => c.id), cardBonusCoins })),
+  EVENTS: EVENTS.map(({ id, name, start, end, ranges, cards, cardBonusCoins }) => ({ id, name, start, end, ranges, cards: cards.map((c) => c.id), cardBonusCoins })),
   VALUES: config.VALUES,
   ALLOWED_EMAIL_DOMAINS: config.ALLOWED_EMAIL_DOMAINS,
   DEFAULT_EQUIPPED,

@@ -14,6 +14,7 @@ import {
   terrainHeight,
   zoneAngle,
 } from './islandLayout.js';
+import { part } from './lowPoly.js';
 
 /**
  * Thiên nhiên & điểm nhấn trên đảo (không ảnh hưởng luật chơi): rừng nhiều loại cây, bụi, đá, nấm,
@@ -36,23 +37,6 @@ function mulberry32(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** Tô một màu cho cả hình (thuộc tính color theo đỉnh) để gộp nhiều phần thành một hình. */
-function paint(geometry, color) {
-  const geo = geometry.index ? geometry.toNonIndexed() : geometry;
-  const c = new THREE.Color(color);
-  const n = geo.attributes.position.count;
-  const colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.deleteAttribute('uv');
-  return geo;
-}
-
-function part(geometry, color, x = 0, y = 0, z = 0) {
-  geometry.translate(x, y, z);
-  return paint(geometry, color);
 }
 
 // ── Hình từng loại cây (gốc ở y = 0, cao ~3–5 m) ─────────────────────────

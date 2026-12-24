@@ -1,5 +1,6 @@
 import { ITEMS, RARITY, SLOTS } from '../data/items.js';
 import { GENDERS } from '../data/characters.js';
+import { getEvent } from '../data/events.js';
 import { getMilestone } from '../game/milestones.js';
 import { RANKS } from '../data/ranks.js';
 import { h, formatNumber } from './dom.js';
@@ -112,7 +113,7 @@ export function openWardrobe({ getStatus, onSelect, onClose, characters }) {
         onclick: () => onSelect(item),
       },
       swatch,
-      item.event ? h('span', { class: 'item-event-badge' }, '🌸 Sự kiện') : '',
+      item.event ? h('span', { class: 'item-event-badge' }, `${getEvent(item.event)?.icon ?? '✨'} Sự kiện`) : '',
       h('span', { class: 'item-name' }, item.name),
       h('span', { class: 'item-rarity', style: { color: rarity.color } }, rarity.name),
       h('span', { class: 'item-status' }, statusText(item, status)),

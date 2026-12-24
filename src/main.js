@@ -231,7 +231,7 @@ async function boot() {
     questProgress: (id) => quests.progress(id),
     treasureFound: () => treasure.found(),
   });
-  events = setupEvents({ world, island, mascot, openWardrobe: () => menu.wardrobe() });
+  events = setupEvents({ world, island, mascot, nightFactor: () => dayCycle.nightFactor(), openWardrobe: () => menu.wardrobe() });
   goldenBell = setupGoldenBell({ world, island, mascot, fx, rewards });
   overview = setupOverview({ world, isMoving: () => explore.isMoving(), inSchool: () => school.inSchool(), openSchoolMap: () => school.openMap() });
   zoneGrowth = setupZoneGrowth({ world, island });

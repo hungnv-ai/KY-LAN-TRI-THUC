@@ -15,7 +15,7 @@ import { createMultiplayer } from '../net/multiplayer.js';
 import { createNameTag } from '../scene/nameTag.js';
 import { createStickerBubble } from '../scene/stickerBubble.js';
 import { getSticker } from '../data/stickers.js';
-import { getEvent } from '../data/events.js';
+import { findCard } from '../data/events.js';
 import { showCard } from '../ui/cardView.js';
 import { createRemotePlayers } from '../scene/remotePlayers.js';
 import { say, showToast } from '../ui/feedback.js';
@@ -139,9 +139,8 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
     const list = await getMyKudos().catch(() => []);
     const k = list.find((x) => x.fromId === fromId && x.kind === 'thanks');
     if (!k?.card) return;
-    const event = getEvent(getState().event);
-    const card = event?.cards.find((c) => c.id === k.card);
-    if (card) showCard({ card, fromName: k.from, message: k.message, eventName: event.name });
+    const found = findCard(k.card);
+    if (found) showCard({ card: found.card, fromName: k.from, message: k.message, eventName: found.event.name });
   }
 
   /** Hiện sticker trên đầu Kỳ lân của mình và gửi cho mọi người cùng đảo. */
@@ -181,7 +180,8 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
           sfx.cheer();
           mascot.emote('cheer');
           mp.sendKudos(id, 'thanks');
-          showToast(`${res.card ? 'Đã gửi thiệp tri ân' : 'Đã gửi lời cảm ơn'}! +${res.reward?.coins ?? 0} Xu`, { type: 'success', icon: res.card ? '🌸' : '💌' });
+          const sent = res.card ? findCard(res.card) : null;
+          showToast(`Đã gửi ${sent ? sent.event.cardName : 'lời cảm ơn'}! +${res.reward?.coins ?? 0} Xu`, { type: 'success', icon: sent?.card.icon ?? '💌' });
         }
         return res;
       },
