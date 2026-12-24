@@ -268,6 +268,12 @@ export function createCustomModelSlot(parent, { onStep } = {}) {
   }
 
   function playEmote(name) {
+    const held = voices.find((v) => v.hold && v.name === name);
+    if (held) {
+      // Đang giữ đúng dáng này rồi (vd suy nghĩ lúc làm câu hỏi) → chỉ cho cảm xúc khác mờ đi, không diễn lại từ đầu.
+      for (const v of voices) if (v !== held && !v.fadeSec) v.fadeSec = FADE_OUT_SEC;
+      return true;
+    }
     const voice = createVoice(name, false);
     if (!voice) return false;
     voices.push(voice);
