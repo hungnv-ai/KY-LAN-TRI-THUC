@@ -183,16 +183,27 @@ export function setupIsland(scene) {
   /**
    * Thêm vùng đất ngoài đảo (đặt xa đảo, vd khu Trường VA): trong vùng đó độ cao & va chạm do vùng tự tính.
    * @param {{ contains: (x: number, z: number) => boolean, groundHeight: (x: number, z: number) => number,
-   *   resolve: (pos: THREE.Vector3, radius: number) => void }} region
+   *   resolve: (pos: THREE.Vector3, radius: number) => void,
+   *   petSpot?: (pos: THREE.Vector3, owner: THREE.Vector3, heading: number) => void }} region
    */
   function addRegion(region) {
     regions.push(region);
   }
 
+  /**
+   * Nắn chỗ thú cưng đi theo chủ (`pos`, sửa tại chỗ) theo vùng chủ đang đứng — vd trong trường không băng qua tường, bàn ghế.
+   * @param {THREE.Vector3} pos
+   * @param {THREE.Vector3} owner
+   * @param {number} heading hướng mặt chủ (radian)
+   */
+  function petSpot(pos, owner, heading) {
+    regionAt(owner.x, owner.z)?.petSpot?.(pos, owner, heading);
+  }
+
   /** Điểm (x, z) có nằm trong một vùng ngoài đảo (vd Trường VA) không. */
   const inRegion = (x, z) => Boolean(regionAt(x, z));
 
-  return { stations, groundHeight, resolve, randomOpenPoint, addCollider, isFree, setStationDone, addRegion, inRegion, update };
+  return { stations, groundHeight, resolve, randomOpenPoint, addCollider, isFree, setStationDone, addRegion, petSpot, inRegion, update };
 }
 
 // ── Nền đảo, quảng trường, đường đi ───────────────────────────────────────

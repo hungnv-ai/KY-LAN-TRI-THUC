@@ -37,6 +37,8 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
   /** @type {Map<string, object>} */
   const players = new Map();
   let lodTimer = 0;
+  /** Chỗ thứ hai cũng cần vẽ đầy đủ bạn bè quanh đó (cảnh cũ đang mờ dần khi sang nơi khác trong Trường VA). */
+  let extraFocus = null;
 
   function ensure(id) {
     let p = players.get(id);
@@ -184,7 +186,10 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
    */
   function updateLod(focus) {
     const list = [...players.values()].filter((p) => p.hasMotion);
-    for (const p of list) p.dist = p.root.position.distanceTo(focus);
+    for (const p of list) {
+      p.dist = p.root.position.distanceTo(focus);
+      if (extraFocus) p.dist = Math.min(p.dist, p.root.position.distanceTo(extraFocus));
+    }
     list.sort((a, b) => a.dist - b.dist);
     list.forEach((p, i) => {
       const detailed = i < MULTIPLAYER.MAX_DETAILED && p.dist < MULTIPLAYER.DETAIL_DISTANCE;
@@ -228,9 +233,26 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
     }
   }
 
+  /**
+   * Chỉ hiện những người `sees` trả về true (vẽ cảnh cũ đang mờ dần); null = như thường (isVisible).
+   * @param {((pos: THREE.Vector3) => boolean) | null} sees
+   */
+  function reveal(sees) {
+    const shown = sees ?? isVisible;
+    for (const p of players.values()) if (p.hasMotion) p.root.visible = !shown || shown(p.root.position);
+  }
+
+  /** @param {THREE.Vector3 | null} focus */
+  function keepDetail(focus) {
+    extraFocus = focus;
+    lodTimer = 0;
+  }
+
   return {
     updateProfile,
     setMotion,
+    reveal,
+    keepDetail,
     playEmote,
     playSticker,
     remove,

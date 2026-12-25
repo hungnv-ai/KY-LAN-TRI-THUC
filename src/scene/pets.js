@@ -248,8 +248,10 @@ export function createPetModel(petId) {
  * Thú cưng đi theo một Kỳ lân.
  *
  * @param {THREE.Scene} scene
- * @param {{ groundHeight: (x: number, z: number) => number }} island
+ * @param {{ groundHeight: (x: number, z: number) => number,
+ *   petSpot: (pos: THREE.Vector3, owner: THREE.Vector3, heading: number) => void }} island
  * @returns {{ setPet: (petId: string | null) => void, update: (delta: number, elapsed: number, owner: THREE.Object3D) => void,
+ *   carry: (owner: THREE.Object3D, pos: THREE.Vector3, heading: number) => void, object: () => THREE.Object3D | null,
  *   current: () => string | null, position: () => THREE.Vector3 | null, dispose: () => void }}
  */
 export function createPetFollower(scene, island) {
@@ -273,6 +275,7 @@ export function createPetFollower(scene, island) {
     if (!model) return;
     const obj = model.object;
     target.copy(FOLLOW_OFFSET).applyAxisAngle(THREE.Object3D.DEFAULT_UP, owner.rotation.y).add(owner.position);
+    island.petSpot(target, owner.position, owner.rotation.y);
     prev.copy(obj.position);
     if (!placed || obj.position.distanceTo(target) > TELEPORT_DIST) {
       obj.position.copy(target);
@@ -299,6 +302,19 @@ export function createPetFollower(scene, island) {
     model.update(delta, elapsed, moving);
   }
 
+  /**
+   * Chủ vừa sang hẳn nơi khác (qua cửa trong Trường VA): thú cưng theo sang, vẫn ở đúng chỗ ấy so với chủ.
+   * @param {THREE.Object3D} owner chủ, đã ở nơi mới
+   * @param {THREE.Vector3} pos chỗ chủ đứng ngay trước đó
+   * @param {number} heading hướng mặt chủ ngay trước đó (radian)
+   */
+  function carry(owner, pos, heading) {
+    if (!model || !placed) return;
+    const spin = owner.rotation.y - heading;
+    model.object.position.sub(pos).applyAxisAngle(THREE.Object3D.DEFAULT_UP, spin).add(owner.position);
+    model.object.rotation.y += spin;
+  }
+
   function dispose() {
     if (!model) return;
     scene.remove(model.object);
@@ -309,5 +325,5 @@ export function createPetFollower(scene, island) {
     model = null;
   }
 
-  return { setPet, update, current: () => petId, position: () => model?.object.position ?? null, dispose };
+  return { setPet, update, carry, object: () => model?.object ?? null, current: () => petId, position: () => model?.object.position ?? null, dispose };
 }

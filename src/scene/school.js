@@ -3,13 +3,11 @@ import { SCHOOL_SPOTS } from '../data/school.js';
 import { createPanorama, createTileLoader } from './panorama.js';
 import {
   EYE_HEIGHT,
-  MIN_RADIUS,
   SCHOOL_FLOOR_Y,
-  UNITS_PER_METER,
   angleDiff,
   badgePitch,
+  clampToFloor,
   dodgeGroups,
-  freeScale,
   inSchool,
   linkLabel,
   spotIndexAt,
@@ -19,6 +17,7 @@ import {
   stackGroups,
   tileUrl,
 } from './schoolLayout.js';
+import { followSpot, wayEdge, wayHeight } from './schoolPaths.js';
 
 /** Nửa cạnh khối ảnh 360° (đơn vị game) — đủ xa để Kỳ lân, bạn bè và mũi tên luôn ở bên trong. */
 const PANO_HALF = 40;
@@ -75,13 +74,37 @@ const BADGE_DODGE_RATE = 14;
 const TAG_UNDER_BADGE_OPACITY = 0.3;
 const TAG_FADE_MARGIN = 6;
 const TAG_FADE_RATE = 10;
+/**
+ * Kỳ lân đứng yên từ FACE_STILL_SEC giây (chậm hơn FACE_STILL_SPEED đơn vị/giây): huy hiệu mũi tên né khuôn mặt — giữa mặt cao
+ * FACE_Y, nửa cỡ FACE_HALF đơn vị. Đang đi thì huy hiệu ở đúng chỗ mũi tên.
+ */
+const FACE_STILL_SEC = 0.2;
+const FACE_STILL_SPEED = 0.3;
+const FACE_Y = 1.6;
+const FACE_HALF = 0.5;
 /** Danh sách bảng tên lấy lại sau mỗi chừng này giây (khỏi tạo mảng mới mỗi khung hình). */
 const TAG_LIST_SEC = 0.5;
-/** Bóng đổ trên sàn ảnh: độ đậm, và vệt bóng mềm dưới chân Kỳ lân (ẩn khi đang trên cầu thang). */
+/** Mũi tên hiện ra / ẩn đi dần trong chừng này giây. */
+const BADGE_FADE_SEC = 0.25;
+/**
+ * Bóng đổ trên sàn ảnh: độ đậm, và vệt bóng mềm dưới chân Kỳ lân — lên xuống bậc thì đi theo bàn chân, thu nhỏ còn
+ * BLOB_STAIR_SCALE khi cao / thấp hơn sàn từ BLOB_STAIR_LIFT đơn vị (mặt bậc hẹp).
+ */
 const FLOOR_SHADOW_OPACITY = 0.24;
 const BLOB_RADIUS = 1.05;
 const BLOB_OPACITY = 0.38;
-const BLOB_MAX_LIFT = 0.2;
+const BLOB_STAIR_SCALE = 0.7;
+const BLOB_STAIR_LIFT = 0.4;
+/** Mặt sàn nhận bóng / vệt bóng nằm cao hơn mặt sàn chừng này cho khỏi nhấp nháy. */
+const SHADOW_RAISE = 0.005;
+const BLOB_RAISE = 0.015;
+/**
+ * Mép sàn trước cầu thang đi xuống che phần thân Kỳ lân đã xuống thấp hơn: mặt "vô hình" (chỉ ghi độ sâu) từ chân máy chụp tới
+ * mép sàn, thấp hơn mặt sàn EDGE_DROP, rộng thêm EDGE_SPREAD lần mỗi bên; vẽ sau ảnh, trước Kỳ lân.
+ */
+const EDGE_DROP = 0.04;
+const EDGE_SPREAD = 0.35;
+const EDGE_ORDER = -0.4;
 /** Ô ảnh nét (mức 1) giữ tối đa: điện thoại ít hơn máy tính cho đỡ tốn bộ nhớ. */
 const SHARP_TILES_DESKTOP = 48;
 const SHARP_TILES_PHONE = 28;
@@ -208,8 +231,9 @@ function isShown(object) {
 /**
  * Trường VA bằng ảnh 360° thật: mỗi điểm chụp là một "ô" trên cao (xem schoolLayout.js). Ở điểm đang đứng có khối ảnh
  * 360° bao quanh camera, huy hiệu mũi tên tới các điểm khác (bấm được), bóng đổ của Kỳ lân trên sàn ảnh.
- * Kỳ lân chỉ đứng / đi trên sàn trống của ảnh (region.resolve). Chuyển điểm (điều phối ở features/school.js):
- * nửa đầu ảnh mới hiện dần (fadeIn), giữa chừng đổi hẳn sang điểm mới (swap), nửa sau ảnh cũ mờ dần (fadeOut).
+ * Kỳ lân chỉ đứng / đi trên sàn trống của ảnh (region.resolve), bậc thang cao / thấp đúng như ảnh (region.groundHeight).
+ * Chuyển điểm (điều phối ở features/schoolTrip.js): tải trước ảnh nơi tới (prepare), đổi sang nơi tới mà vẫn giữ ảnh cũ
+ * (swap) để vẽ hai cảnh hoà vào nhau (showShot), xong thì bỏ ảnh cũ (endCross).
  *
  * @param {THREE.Scene} scene
  * @param {{ renderer: THREE.WebGLRenderer, onTap: (object: THREE.Object3D, handler: () => void) => () => void,
@@ -219,11 +243,12 @@ function isShown(object) {
  *   huy hiệu không đè nhau; `nameTags`: bảng tên trên đầu các Kỳ lân — nằm dưới huy hiệu thì mờ đi; `hudRects`: khung
  *   (px, toạ độ cửa sổ) các nút / bảng nổi của giao diện — huy hiệu né ra chỗ trống.
  * @returns {{
- *   region: { contains: (x: number, z: number) => boolean, groundHeight: () => number, resolve: (pos: THREE.Vector3) => void },
+ *   region: { contains: (x: number, z: number) => boolean, groundHeight: (x: number, z: number) => number,
+ *     resolve: (pos: THREE.Vector3) => void, petSpot: (pos: THREE.Vector3, owner: THREE.Vector3, heading: number) => void },
  *   enter: (index: number) => { ready: Promise<void>, failed: () => boolean },
- *   prepare: (index: number) => { ready: Promise<void>, failed: () => boolean },
- *   fadeIn: (alpha: number, align: number) => void, swap: (align: number, alpha: number) => void,
- *   fadeOut: (alpha: number) => void, cancelPrepare: () => void,
+ *   prepare: (index: number, view: { yaw: number, pitch: number, zoom: number }) => { ready: Promise<void>, failed: () => boolean },
+ *   swap: () => void, showShot: (old: boolean, feet: THREE.Vector3, delta: number, camera: THREE.PerspectiveCamera) => void,
+ *   endCross: () => void, cancelPrepare: () => void,
  *   leave: () => void, prefetch: (index: number) => void, eye: (index: number) => THREE.Vector3,
  *   setArrowsVisible: (on: boolean) => void, focusArrow: (to: string | null) => void, setFreeWalk: (on: boolean) => void,
  *   arrows: (index: number, fov: number) => { to: string, yaw: number, pitch: number, dist: number, arriveYaw: number,
@@ -255,6 +280,9 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
 
   const badges = new THREE.Group();
   root.add(badges);
+  /** Mũi tên đang rõ tới đâu (0–1) và đang muốn hiện hay ẩn. */
+  let badgeAlpha = 1;
+  let badgesOn = true;
   /**
    * `aspect`: ngang / cao; `size`: cao gấp mấy lần huy hiệu một dòng; `w`, `h`: cỡ trên màn hình (px, lúc chưa chọn);
    * `rank`: độ cao mũi tên (thứ tự xếp chồng); `x`, `y`: chỗ mũi tên trên màn hình (px tính từ giữa, `y` hướng lên — cập
@@ -289,31 +317,65 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
   /** Chiều cao huy hiệu (đơn vị sprite) theo khung hình gần nhất — huy hiệu mới dựng dùng ngay, không loé to. */
   let badgeBase = 0;
 
-  /** @type {{ index: number, pano: ReturnType<typeof createPanorama> } | null} */
+  /** @type {{ index: number, pano: ReturnType<typeof createPanorama>, edge: THREE.Mesh | null } | null} */
   let current = null;
-  /** Điểm sắp tới (đang tải / đang hiện dần). */
+  /** Điểm sắp tới (đang tải, chưa hiện) và hướng camera sẽ nhìn khi tới — tải trước ảnh nét của đúng hướng đó. */
   let incoming = null;
+  const incomingView = { yaw: 0, pitch: 0, zoom: 1 };
+  const previewCam = new THREE.PerspectiveCamera();
   /** Điểm vừa rời (đang mờ dần sau khi đã đổi sang điểm mới). */
   let outgoing = null;
+  const edgeMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false });
 
   const eyeOf = (index) => {
     const o = spotOrigin(index);
     return new THREE.Vector3(o.x, o.y + EYE_HEIGHT, o.z);
   };
 
-  function makePano(index, maxLevel) {
+  /** Khối ảnh 360° + mép sàn trước cầu thang đi xuống (nếu có) của điểm `index`. */
+  function openSpot(index) {
     const spot = SCHOOL_SPOTS[index];
     const pano = createPanorama({
       loader,
       renderer,
       tileUrl: (face, level, row, col) => tileUrl(spot.pano, face, level, row, col),
       halfSize: PANO_HALF,
-      maxLevel,
+      maxLevel: sharpLevel(),
       maxSharpTiles: coarse ? SHARP_TILES_PHONE : SHARP_TILES_DESKTOP,
     });
     pano.object.position.copy(eyeOf(index));
     root.add(pano.object);
-    return pano;
+    return { index, pano, edge: makeEdge(index) };
+  }
+
+  /** @param {{ pano: ReturnType<typeof createPanorama>, edge: THREE.Mesh | null } | null} spot */
+  function closeSpot(spot) {
+    if (!spot) return;
+    spot.pano.dispose();
+    spot.edge?.removeFromParent();
+    spot.edge?.geometry.dispose();
+  }
+
+  /** Mặt sàn "vô hình" từ chân máy chụp tới mép các cầu thang đi xuống của điểm `index`; không có cầu thang xuống → null. */
+  function makeEdge(index) {
+    const points = [];
+    for (const link of spotLinks(SCHOOL_SPOTS[index])) {
+      const edge = wayEdge(index, link);
+      if (!edge) continue;
+      const [a, b] = edge;
+      const wx = (b.x - a.x) * EDGE_SPREAD;
+      const wz = (b.z - a.z) * EDGE_SPREAD;
+      points.push(0, 0, 0, a.x - wx, 0, a.z - wz, b.x + wx, 0, b.z + wz);
+    }
+    if (!points.length) return null;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    const mesh = new THREE.Mesh(geometry, edgeMaterial);
+    const o = spotOrigin(index);
+    mesh.position.set(o.x, o.y - EDGE_DROP, o.z);
+    mesh.renderOrder = EDGE_ORDER;
+    root.add(mesh);
+    return mesh;
   }
 
   // ── Huy hiệu mũi tên tới các điểm khác ───────────────────────────────
@@ -359,95 +421,94 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
     snapLifts = true;
   }
 
-  function place(index) {
-    const o = spotOrigin(index);
-    floor.position.set(o.x, o.y + 0.005, o.z);
-    buildBadges(index);
-  }
-
   // ── Vào / chuyển / rời ───────────────────────────────────────────────
   /** Hiện ngay điểm `index` (vào trường, tới chỗ bạn, đi nhanh từ Sổ tay / bản đồ). */
   function enter(index) {
     cancelPrepare();
-    current?.pano.dispose();
-    current = { index, pano: makePano(index, sharpLevel()) };
-    place(index);
-    badges.visible = true;
+    closeSpot(current);
+    current = openSpot(index);
+    buildBadges(index);
+    showArrows(true);
+    badgeAlpha = 1;
     root.visible = true;
     return { ready: current.pano.ready, failed: current.pano.failed };
   }
 
-  /** Bắt đầu tải điểm kế tiếp (chỉ ảnh mờ, chưa hiện) — hiện ra khi bước qua cửa. */
-  function prepare(index) {
+  /**
+   * Tải trước điểm kế tiếp (chưa hiện), cả ảnh nét của hướng camera sẽ nhìn khi vừa tới — hiện ra là rõ ngay.
+   * @param {number} index
+   * @param {{ yaw: number, pitch: number, zoom: number }} view
+   */
+  function prepare(index, view) {
     cancelPrepare();
-    incoming = { index, pano: makePano(index, 3) };
-    incoming.pano.setFade(0);
-    incoming.pano.object.position.copy(eyeOf(current ? current.index : index));
+    incoming = openSpot(index);
+    incoming.pano.object.visible = false;
+    incomingView.yaw = view.yaw;
+    incomingView.pitch = view.pitch;
+    incomingView.zoom = view.zoom;
     return { ready: incoming.pano.ready, failed: incoming.pano.failed };
   }
 
-  /** Bỏ chuyến đi dở: dẹp ảnh sắp tới / ảnh đang mờ dần, ảnh hiện tại về đúng chỗ. */
+  /** Bỏ chuyến đi dở: dẹp ảnh sắp tới / ảnh cũ đang mờ dần. */
   function cancelPrepare() {
-    incoming?.pano.dispose();
+    closeSpot(incoming);
     incoming = null;
-    outgoing?.pano.dispose();
-    outgoing = null;
-    if (!current) return;
-    current.pano.object.position.copy(eyeOf(current.index));
-    current.pano.object.rotation.y = 0;
+    endCross();
   }
 
   /**
-   * Nửa đầu chuyển cảnh (camera vẫn ở điểm cũ): ảnh mới hiện dần lên, xoay `align` độ cho khớp hướng đi.
-   * @param {number} alpha 0 → 0,5
-   * @param {number} align xem arrivalPlan() trong schoolLayout.js
+   * Bắt đầu hoà hai cảnh: sang hẳn điểm mới (ảnh chính, mũi tên), ảnh cũ giữ lại để vẽ cảnh cũ mờ dần (showShot). Nơi gọi đổi
+   * luôn chỗ đứng & hướng nhìn của camera trong cùng khung hình.
    */
-  function fadeIn(alpha, align) {
-    if (!current || !incoming) return;
-    incoming.pano.object.position.copy(eyeOf(current.index));
-    incoming.pano.object.rotation.y = align * DEG;
-    incoming.pano.setFade(alpha);
-  }
-
-  /**
-   * Giữa chuyển cảnh: sang hẳn điểm mới (ảnh chính, sàn, mũi tên); ảnh cũ thành lớp phủ mờ dần, xoay ngược cho khớp.
-   * Nơi gọi đổi luôn chỗ đứng & hướng nhìn của camera trong cùng khung hình.
-   * @param {number} align
-   * @param {number} alpha độ đậm còn lại của ảnh cũ
-   */
-  function swap(align, alpha) {
+  function swap() {
     if (!incoming) return;
-    outgoing?.pano.dispose();
+    closeSpot(outgoing);
     outgoing = current;
     current = incoming;
     incoming = null;
-    const eye = eyeOf(current.index);
-    current.pano.object.position.copy(eye);
-    current.pano.object.rotation.y = 0;
-    current.pano.setFade(null);
-    current.pano.setMaxLevel(sharpLevel());
-    if (outgoing) {
-      outgoing.pano.object.position.copy(eye);
-      outgoing.pano.object.rotation.y = -align * DEG;
-      outgoing.pano.setFade(alpha);
-    }
-    place(current.index);
+    buildBadges(current.index);
+    badgeAlpha = 0;
+    showShot(false);
   }
 
-  /** Nửa sau chuyển cảnh: ảnh cũ mờ dần; alpha ≤ 0 → bỏ hẳn. @param {number} alpha */
-  function fadeOut(alpha) {
-    if (!outgoing) return;
-    if (alpha > 0) {
-      outgoing.pano.setFade(alpha);
-      return;
-    }
-    outgoing.pano.dispose();
+  /**
+   * Chuẩn bị vẽ một trong hai cảnh đang hoà vào nhau: cảnh cũ (`old`) hoặc cảnh mới — mỗi lúc chỉ hiện một khối ảnh.
+   * @param {boolean} old
+   * @param {THREE.Vector3} [feet] chỗ Kỳ lân đứng trong cảnh đó (bóng đổ, vệt bóng dưới chân)
+   * @param {number} [delta] chỉ cảnh cũ: tải nốt ảnh nét ở hướng camera cảnh cũ đang nhìn
+   * @param {THREE.PerspectiveCamera} [camera]
+   */
+  function showShot(old, feet, delta, camera) {
+    if (outgoing) outgoing.pano.object.visible = old;
+    if (current) current.pano.object.visible = !old || !outgoing;
+    badges.visible = !old && badgeAlpha > 0;
+    if (feet) standOn(feet);
+    if (!old || !outgoing || !camera) return;
+    camera.updateMatrixWorld();
+    outgoing.pano.update(delta, camera);
+  }
+
+  /** Hoà xong: bỏ hẳn ảnh cũ. */
+  function endCross() {
+    closeSpot(outgoing);
     outgoing = null;
+    showShot(false);
+  }
+
+  /** Bóng đổ và vệt bóng mềm nằm ngay dưới bàn chân Kỳ lân (`feet`: toạ độ thế giới) — trên sàn hay trên bậc thang. */
+  function standOn(feet) {
+    const i = spotIndexAt(feet.x, feet.z);
+    blob.visible = i >= 0;
+    if (i < 0) return;
+    const o = spotOrigin(i);
+    floor.position.set(o.x, feet.y + SHADOW_RAISE, o.z);
+    blob.position.set(feet.x, feet.y + BLOB_RAISE, feet.z);
+    blob.scale.setScalar(1 + (BLOB_STAIR_SCALE - 1) * Math.min(1, Math.abs(feet.y - SCHOOL_FLOOR_Y) / BLOB_STAIR_LIFT));
   }
 
   function leave() {
     cancelPrepare();
-    current?.pano.dispose();
+    closeSpot(current);
     current = null;
     clearBadges();
     root.visible = false;
@@ -526,6 +587,29 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
     }
   }
 
+  /** Khung khuôn mặt Kỳ lân trên màn hình (px, toạ độ cửa sổ); null khi đang đi hay ở ngoài khung hình. */
+  const face = { left: 0, top: 0, right: 0, bottom: 0 };
+  const faceAt = new THREE.Vector3();
+  const lastFeet = new THREE.Vector3();
+  let stillFor = 0;
+  function faceRect(delta, camera, player, width, height) {
+    const moved = Math.hypot(player.x - lastFeet.x, player.z - lastFeet.z);
+    lastFeet.copy(player);
+    stillFor = moved > FACE_STILL_SPEED * delta ? 0 : stillFor + delta;
+    if (stillFor < FACE_STILL_SEC) return null;
+    faceAt.set(player.x, player.y + FACE_Y, player.z).applyMatrix4(camera.matrixWorldInverse);
+    if (faceAt.z > -camera.near) return null;
+    const half = (FACE_HALF * camera.projectionMatrix.elements[5] * height) / 2 / -faceAt.z;
+    faceAt.applyMatrix4(camera.projectionMatrix);
+    const x = ((1 + faceAt.x) * width) / 2;
+    const y = ((1 - faceAt.y) * height) / 2;
+    face.left = x - half;
+    face.right = x + half;
+    face.top = y - half;
+    face.bottom = y + half;
+    return face;
+  }
+
   /**
    * Chỗ huy hiệu trên màn hình mỗi khung hình: xếp chồng theo chỗ thật của mũi tên (stackBadges — phối cảnh làm hai huy
    * hiệu xích lại gần nhau khi nằm lệch sang bên màn hình, nên tính lại mỗi khung hình), rồi né nút / bảng nổi của giao
@@ -534,15 +618,16 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
    * yên thì huy hiệu đứng yên. Huy hiệu trượt êm tới chỗ mới.
    * @param {number} delta
    * @param {THREE.PerspectiveCamera} camera
+   * @param {THREE.Vector3} player
    */
-  function layoutBadges(delta, camera) {
+  function layoutBadges(delta, camera, player) {
     camera.updateMatrixWorld();
     const width = renderer.domElement.clientWidth;
     const height = renderer.domElement.clientHeight;
     const halfW = width / 2;
     const halfH = height / 2;
     // Đang ẩn / vừa dựng: đặt thẳng vào chỗ, khỏi trượt khi hiện ra.
-    const snap = snapLifts || !badges.visible;
+    const snap = snapLifts || badgeAlpha === 0;
     const ease = snap ? 1 : 1 - Math.exp(-BADGE_LIFT_RATE * delta);
     const dodgeEase = snap ? 1 : 1 - Math.exp(-BADGE_DODGE_RATE * delta);
     snapLifts = false;
@@ -563,7 +648,7 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
     }
     stackBadges(badgeList, acrossScreen, BADGE_FOCUS_GROW, liftTargets);
     stackGroups(badgeList, liftTargets, acrossScreen, BADGE_FOCUS_GROW, groupIds);
-    dodgeGroups(badgeList, liftTargets, groupIds, hudRects(), width, height, BADGE_DODGE_GAP, dodgeTargets);
+    dodgeGroups(badgeList, liftTargets, groupIds, hudRects(), width, height, BADGE_DODGE_GAP, dodgeTargets, faceRect(delta, camera, player, width, height));
     for (let i = 0; i < badgeList.length; i++) {
       const b = badgeList[i];
       b.lift += (liftTargets[i] - b.lift) * (b.behind ? 1 : ease);
@@ -616,52 +701,90 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
     }
   }
 
+  /** Hiện / ẩn dần các mũi tên. @param {boolean} on */
+  function showArrows(on) {
+    badgesOn = on;
+  }
+
+  /** Camera "xem trước" ở điểm sắp tới, nhìn đúng hướng sẽ nhìn khi tới nơi (để biết ô ảnh nét nào cần tải). */
+  function updatePreview(camera) {
+    const { yaw, pitch, zoom } = incomingView;
+    previewCam.fov = lookFov() * zoom;
+    previewCam.aspect = camera.aspect;
+    previewCam.far = camera.far;
+    previewCam.updateProjectionMatrix();
+    previewCam.position.copy(incoming.pano.object.position);
+    previewCam.rotation.set(pitch * DEG, -yaw * DEG, 0, 'YXZ');
+    previewCam.updateMatrixWorld();
+  }
+
   function update(delta, elapsed, camera, player) {
     if (!root.visible) return;
     current?.pano.update(delta, camera);
-    incoming?.pano.update(delta, camera);
-    outgoing?.pano.update(delta, camera);
+    if (incoming) {
+      updatePreview(camera);
+      incoming.pano.update(delta, previewCam);
+    }
+    badgeAlpha = badgesOn ? Math.min(1, badgeAlpha + delta / BADGE_FADE_SEC) : Math.max(0, badgeAlpha - delta / BADGE_FADE_SEC);
+    badges.visible = badgeAlpha > 0;
     // Cỡ cố định theo điểm ảnh: sprite không co giãn cao (2·px·tan(fov/2) / chiều cao khung) đơn vị. Tính cả khi
     // đang ẩn để lúc hiện lại (vừa tới nơi) đã đúng cỡ ngay khung hình đầu.
     const px = coarse ? BADGE_PX_PHONE : BADGE_PX;
     badgeBase = (2 * px * Math.tan((camera.fov * DEG) / 2)) / Math.max(1, renderer.domElement.clientHeight) / camera.zoom;
-    layoutBadges(delta, camera);
+    layoutBadges(delta, camera, player);
     for (let i = 0; i < badgeList.length; i++) {
       const b = badgeList[i];
       const k = b.link.to === focused ? BADGE_FOCUS_SCALE * (1 + Math.sin(elapsed * 4 + i) * BADGE_PULSE) : 1;
       const h = badgeBase * b.size * k;
       b.k = k;
       b.sprite.scale.set(h * b.aspect, h, 1);
+      b.sprite.material.opacity = badgeAlpha;
       // To ra quanh giữa huy hiệu: phần nhấc lên / né giao diện giữ nguyên số điểm ảnh (không thì to ra kéo cả huy hiệu lên
       // đè huy hiệu trên).
       b.sprite.center.x = 0.5 - b.dx / (b.w * k);
       b.sprite.center.y = 0.5 - (b.lift + b.dy) / (b.h * k);
     }
     fadeNameTags(delta, camera);
-    const lift = player.y - SCHOOL_FLOOR_Y;
-    blob.visible = inSchool(player.x, player.z) && Math.abs(lift) < BLOB_MAX_LIFT;
-    blob.position.set(player.x, SCHOOL_FLOOR_Y + 0.015, player.z);
+    standOn(player);
   }
+
+  /** Dùng lại trong region (khỏi tạo object mỗi khung hình). */
+  const local = { x: 0, z: 0 };
+  const master = { x: 0, z: 0 };
 
   const region = {
     contains: inSchool,
-    groundHeight: () => SCHOOL_FLOOR_Y,
-    /** Giữ Kỳ lân trên sàn trống của ảnh đang đứng (không đứng lên bàn ghế, không đè lên camera). */
+    /** Mặt sàn, hoặc mặt bậc thang / thềm đã đo trên ảnh. */
+    groundHeight(x, z) {
+      const i = spotIndexAt(x, z);
+      if (i < 0) return SCHOOL_FLOOR_Y;
+      const o = spotOrigin(i);
+      return SCHOOL_FLOOR_Y + wayHeight(i, x - o.x, z - o.z);
+    },
+    /** Giữ Kỳ lân trên sàn trống của ảnh đang đứng: chạm tường, bàn ghế, lan can thì trượt dọc mép; không đè lên camera. */
     resolve(pos) {
       if (freeWalk) return;
       const i = spotIndexAt(pos.x, pos.z);
       if (i < 0) return;
       const o = spotOrigin(i);
-      const dx = pos.x - o.x;
-      const dz = pos.z - o.z;
-      const k = freeScale(i, dx, dz);
-      if (k === 1) return;
-      if (k === 0) {
-        pos.z = o.z - MIN_RADIUS;
-        return;
-      }
-      pos.x = o.x + dx * k;
-      pos.z = o.z + dz * k;
+      local.x = pos.x - o.x;
+      local.z = pos.z - o.z;
+      if (!clampToFloor(i, local)) return;
+      pos.x = o.x + local.x;
+      pos.z = o.z + local.z;
+    },
+    /** Chỗ thú cưng đi theo chủ: trên sàn trống; chủ đang qua cửa, leo thang thì ngay sau lưng chủ. */
+    petSpot(pos, owner, heading) {
+      const i = spotIndexAt(owner.x, owner.z);
+      if (i < 0) return;
+      const o = spotOrigin(i);
+      local.x = pos.x - o.x;
+      local.z = pos.z - o.z;
+      master.x = owner.x - o.x;
+      master.z = owner.z - o.z;
+      followSpot(i, local, master, heading);
+      pos.x = o.x + local.x;
+      pos.z = o.z + local.z;
     },
   };
 
@@ -669,14 +792,14 @@ export function createSchool(scene, { renderer, onTap, sharpLevel, lookFov, name
     region,
     enter,
     prepare,
-    fadeIn,
     swap,
-    fadeOut,
+    showShot,
+    endCross,
     cancelPrepare,
     leave,
     prefetch,
     eye: eyeOf,
-    setArrowsVisible: (on) => (badges.visible = on),
+    setArrowsVisible: showArrows,
     focusArrow,
     arrows,
     /** Tạm bỏ giới hạn sàn trống (Kỳ lân đang tự đi qua cửa / lên cầu thang). @param {boolean} on */

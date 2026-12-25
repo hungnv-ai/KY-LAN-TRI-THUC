@@ -26,7 +26,7 @@ const UP = new THREE.Vector3(0, 1, 0);
  * @param {THREE.Camera} camera
  * @returns {{ update: (delta: number, input: { x: number, y: number, run: boolean }, steer?: boolean) => number,
  *   teleport: (x: number, z: number) => void, faceCamera: () => void, setRideSpeed: (speed: number) => void,
- *   setSpeedScale: (k: number) => void, speed: () => number }}
+ *   setSpeedScale: (k: number) => void, speed: () => number, riding: () => boolean }}
  *   `update` trả về số mét đã đi trong frame; `steer: false` — nơi khác đang tự điều khiển Kỳ lân (vd Kỳ lân tự đi trong
  *   Trường VA): không xoay mặt, bỏ yêu cầu quay về camera. `faceCamera` quay mặt Kỳ lân về phía người chơi.
  */
@@ -71,7 +71,8 @@ export function createMovement(mascot, island, camera) {
     if (!steer) {
       faceYaw = null;
       resetSpring(turning, facing.y);
-    } else if (currentSpeed > 0.3) {
+    } else if (currentSpeed > 0.3 && Math.hypot(velocity.x, velocity.z) > 0.3) {
+      // (bị đẩy khỏi vật cản khi đang đứng yên thì không quay mặt)
       faceYaw = Math.atan2(velocity.x, velocity.z);
       facing.y = turnTo(turning, facing.y, faceYaw, TURN_OMEGA, delta);
     } else if (facing.y !== turning.value) {
@@ -108,5 +109,10 @@ export function createMovement(mascot, island, camera) {
     speedScale = k;
   }
 
-  return { update, teleport, faceCamera, setRideSpeed, setSpeedScale, speed: () => Math.hypot(velocity.x, velocity.z) };
+  return {
+    update, teleport, faceCamera, setRideSpeed, setSpeedScale,
+    speed: () => Math.hypot(velocity.x, velocity.z),
+    /** Đang cưỡi ván trượt / mây (đứng yên trên đó, không bước chân). */
+    riding: () => rideSpeed > 0,
+  };
 }

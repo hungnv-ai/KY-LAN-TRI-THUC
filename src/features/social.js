@@ -35,7 +35,8 @@ import { openProfileCard } from '../ui/profileCard.js';
  *   `peerVisible`: ẩn Kỳ lân người ở nơi khác (Trường VA: chỉ thấy người cùng điểm ảnh 360°).
  * @returns {{ update: (delta: number, elapsed: number) => void, notifyProfileChanged: () => void,
  *   sendSticker: (stickerId: string) => void, nameTagSprites: () => import('three').Sprite[],
- *   peerPositions: () => { x: number, z: number }[] }}
+ *   peerPositions: () => { x: number, z: number }[],
+ *   peers: { reveal: (sees: ((pos: object) => boolean) | null) => void, keepDetail: (focus: object | null) => void } }}
  */
 export function setupSocial({ world, island, mascot, supabase, userId, isMoving, getMount, onGoTo, applyCharacter, peerVisible }) {
   // ── Bảng tên của mình ───────────────────────────────────────────────
@@ -214,6 +215,8 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
     notifyProfileChanged,
     sendSticker,
     nameTagSprites: () => [myTag.sprite, ...remote.tagSprites()],
+    /** Bạn bè trong hai cảnh đang hoà vào nhau khi sang nơi khác trong Trường VA (schoolTrip.js). */
+    peers: { reveal: remote.reveal, keepDetail: remote.keepDetail },
     /** Vị trí người chơi khác (cho bản đồ nhỏ). */
     peerPositions: () => remote.list().map((p) => p.position),
   };
