@@ -12,13 +12,7 @@ export const UNITS_PER_METER = 2;
 /** Máy chụp 360° của tour đặt cao 1,7 m (quy ước 3DVista) → mắt camera trong game cao đúng chừng đó. */
 export const EYE_HEIGHT = 1.7 * UNITS_PER_METER;
 /** Không cho Kỳ lân lại quá sát camera (đơn vị game) — ngay dưới chân máy chụp. */
-export const MIN_RADIUS = 0.6 * UNITS_PER_METER;
-/**
- * Cầu thang khi chuyển tầng: Kỳ lân đi thêm STAIR_RUN theo phương ngang thì cao / thấp hơn sàn STAIR_RISE (đơn vị game)
- * — dốc chừng 30° như bậc thang thật.
- */
-export const STAIR_RISE = 1 * UNITS_PER_METER;
-export const STAIR_RUN = 1.7 * UNITS_PER_METER;
+export const MIN_RADIUS = 0.5 * UNITS_PER_METER;
 /** Lưới ô: góc (x0, z0), độ cao sàn y, số cột và khoảng cách giữa hai ô (đủ xa để phòng này không thấy phòng kia). */
 const GRID = { x0: -270, z0: -400, y: 400, cols: 10, spacing: 60 };
 /** Biên của cả lưới (để biết một vị trí có đang ở trong trường không). */
@@ -34,24 +28,26 @@ const BOUNDS = {
 export const SCHOOL_FLOOR_Y = GRID.y;
 
 /**
- * Sàn trống trong ảnh (trường `free` của mỗi điểm): 72 hướng cách nhau 5° (bắt đầu từ yaw 0), mỗi hướng một ký tự
+ * Sàn trống trong ảnh (trường `free` của mỗi điểm): 144 hướng cách nhau 2,5° (bắt đầu từ yaw 0), mỗi hướng một ký tự
  * = bán kính sàn trống tính bằng bội của 0,125 m (đã chừa bề ngang Kỳ lân). Kỳ lân chỉ đứng / đi trong vùng này nên
- * không bao giờ "đứng trên bàn".
+ * không bao giờ "đứng trên bàn" hay "xuyên tường".
  */
 const FREE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
 const FREE_STEP_M = 0.125;
-const FREE_RAY_DEG = 5;
+const FREE_RAY_DEG = 2.5;
 /** Điểm chưa có dữ liệu sàn trống → coi như trống trong bán kính này (m). */
 const FREE_FALLBACK_M = 2.5;
 /**
- * Chỗ đứng quen thuộc: cách camera chừng REST_M (thấy rõ cả người), ít nhất REST_MIN_M; tìm lệch tối đa REST_SPREAD độ.
+ * Chỗ đứng quen thuộc: cách camera chừng REST_M (thấy rõ cả người), ít nhất REST_MIN_M (thử lần lượt: phòng chật mới đứng gần
+ * hơn), cách chỗ vừa bước vào ít nhất REST_ENTRY_M (thấy Kỳ lân đi một đoạn); tìm lệch tối đa REST_SPREAD độ.
  * Không đứng che mũi tên: huy hiệu mũi tên nào cùng tầm cao với Kỳ lân trên màn hình (từ chân tới bảng tên, lố
  * REST_AVOID_PITCH độ) thì mép huy hiệu cách mép Kỳ lân ít nhất REST_AVOID_DEG độ; tìm gần (trong REST_AVOID_SPREAD độ)
  * trước, phòng chật không tránh hẳn được thì đứng chỗ cách mũi tên xa nhất (đã phải tìm xa mà vẫn che thì tìm ra cả vòng,
  * tới HALF_TURN_DEG mỗi bên).
  */
 const REST_M = 2.2;
-const REST_MIN_M = 1.7;
+const REST_MIN_M = [1.7, 1.25, 0.9];
+const REST_ENTRY_M = 1;
 const REST_SPREAD = 110;
 const REST_AVOID_DEG = 3;
 const REST_AVOID_PITCH = 5;
@@ -85,34 +81,8 @@ const DODGE_EPS = 1e-6;
  * được nằm sát hơn, cách chừng này (px) — dodgeGroups.
  */
 const DODGE_TIGHT_GAP = 2;
-/** Đi tới cửa: ít nhất / nhiều nhất bấy nhiêu mét; hướng mũi tên bị chắn thì tìm lối trống lệch tối đa EXIT_SPREAD độ. */
-const EXIT_MIN_M = 1.4;
-const EXIT_MAX_M = 7;
-const EXIT_SPREAD = 80;
 /** Mũi tên đặt cao hơn mức này (độ, gần đường chân trời) thì khoảng cách của tour không đáng tin. */
 const FLOOR_HOTSPOT_PITCH = -1;
-/** Tới nơi: nhìn lại cửa vừa bước qua nếu lối từ cửa vào đủ dài (m); "đi tiếp" = có mũi tên lệch ≤ AHEAD_SPREAD độ phía trước. */
-const LOOK_BACK_MIN_M = 1.8;
-const AHEAD_SPREAD = 75;
-/**
- * Đi tiếp mà chỗ đứng gần nhất lệch quá bấy nhiêu độ so với phía trước (trước mặt là tường / bàn ghế) → nhìn lại cửa;
- * không nhìn lại được (cửa quá sát) → xoay sẵn ảnh cho camera nhìn thẳng chỗ đứng.
- */
-const FORWARD_REST_SPREAD = 70;
-/**
- * Bước vào từ cửa: xuất hiện ngay sau chỗ hết sàn trống chừng ENTRY_BEYOND_M (cầu thang: trọn một đoạn STAIR_RUN),
- * xa nhất ENTRY_MAX_M, đi ít nhất ENTRY_WALK_M.
- */
-const ENTRY_BEYOND_M = 0.7;
-const ENTRY_MAX_M = 6;
-const ENTRY_WALK_M = 1.2;
-/** Tới nơi rồi nhìn lại cửa: chỗ đứng lệch khỏi đường từ cửa vào tối đa bấy nhiêu độ (để không che mũi tên ở cửa). */
-const LOOK_BACK_SPREAD = 50;
-/**
- * Đi tiếp (hành lang): Kỳ lân bắt đầu ngay sau lưng camera (ngoài khung hình — lúc đổi ảnh không "hiện ra" đột ngột) rồi
- * bước ra phía trước, hiện dần từ mép dưới khung hình như vừa cùng bước qua cửa.
- */
-const ENTRY_BEHIND_M = 0.4;
 /**
  * Chỗ rơi xu / hộp quà: cách camera PICKUP_MIN_M…PICKUP_MAX_M — không gần camera hơn chỗ Kỳ lân thường đứng (gần quá
  * thì xu nằm sát mép dưới màn hình, to và bị cắt; xa quá thì bé xíu), lùi vào trong mép sàn trống PICKUP_EDGE_M (Kỳ lân
@@ -195,11 +165,11 @@ export function angleDiff(a, b) {
   return ((((a - b + 180) % 360) + 360) % 360) - 180;
 }
 
-// ── Sàn trống, chỗ đứng, đường đi qua cửa ───────────────────────────
+// ── Sàn trống, chỗ đứng ─────────────────────────────────────────────
 const freeCache = new Map();
 
 /**
- * Bán kính sàn trống của điểm thứ `index` theo 72 hướng (đơn vị game).
+ * Bán kính sàn trống của điểm thứ `index` theo từng hướng, cách nhau FREE_RAY_DEG độ (đơn vị game).
  * @param {number} index
  * @returns {Float32Array}
  */
@@ -231,19 +201,82 @@ export function freeRadius(index, yawDeg) {
   return radii[k] * (1 - t) + radii[(k + 1) % n] * t;
 }
 
+const outlines = new Map();
+
+/** Mép sàn trống của điểm thứ `index`: đa giác khép kín quanh chân máy chụp (không vào sát hơn MIN_RADIUS). */
+function floorOutline(index) {
+  let outline = outlines.get(index);
+  if (outline) return outline;
+  const radii = freeRadii(index);
+  const n = radii.length;
+  outline = { x: new Float32Array(n), z: new Float32Array(n) };
+  for (let k = 0; k < n; k++) {
+    const d = yawToDir(k * FREE_RAY_DEG);
+    const r = Math.max(MIN_RADIUS, radii[k]);
+    outline.x[k] = d.x * r;
+    outline.z[k] = d.z * r;
+  }
+  outlines.set(index, outline);
+  return outline;
+}
+
 /**
- * Hệ số co / giãn để vị trí (dx, dz) — tính từ chỗ đặt máy chụp — nằm trên sàn trống và không sát camera.
+ * (x, z) — tính từ chỗ đặt máy chụp — có nằm trên sàn trống của điểm thứ `index` không.
  * @param {number} index
- * @param {number} dx
- * @param {number} dz
- * @returns {number} 1 = đã hợp lệ; khác 1 = nhân (dx, dz) với số này (0 = đang đứng đúng tâm)
+ * @param {number} x
+ * @param {number} z
  */
-export function freeScale(index, dx, dz) {
-  const r = Math.hypot(dx, dz);
-  if (r < 1e-4) return 0;
-  if (r < MIN_RADIUS) return MIN_RADIUS / r;
-  const limit = Math.max(MIN_RADIUS, freeRadius(index, dirToYaw(dx, dz)));
-  return r > limit ? limit / r : 1;
+export function onFloor(index, x, z) {
+  const line = floorOutline(index);
+  const n = line.x.length;
+  const k = Math.floor((((dirToYaw(x, z) / FREE_RAY_DEG) % n) + n) % n) % n;
+  const j = (k + 1) % n;
+  // Cùng phía với chân máy chụp so với cạnh k → j của mép sàn.
+  return (line.x[j] - line.x[k]) * (z - line.z[k]) - (line.z[j] - line.z[k]) * (x - line.x[k]) >= 0;
+}
+
+/**
+ * Giữ vị trí `pos` (x, z — tính từ chỗ đặt máy chụp) trên sàn trống: ra ngoài thì về chỗ GẦN NHẤT trên mép sàn (đi men theo
+ * tường, bàn ghế thì trượt dọc mép, không bị kéo giật vào trong); sát camera quá thì đẩy ra.
+ * @param {number} index
+ * @param {{ x: number, z: number }} pos sửa tại chỗ
+ * @returns {boolean} có phải sửa không
+ */
+export function clampToFloor(index, pos) {
+  const r = Math.hypot(pos.x, pos.z);
+  if (r < 1e-4) {
+    pos.x = 0;
+    pos.z = -MIN_RADIUS;
+    return true;
+  }
+  if (r < MIN_RADIUS) {
+    pos.x *= MIN_RADIUS / r;
+    pos.z *= MIN_RADIUS / r;
+    return true;
+  }
+  if (onFloor(index, pos.x, pos.z)) return false;
+  const { x, z } = floorOutline(index);
+  const n = x.length;
+  let best = Infinity;
+  let bx = pos.x;
+  let bz = pos.z;
+  for (let a = n - 1, b = 0; b < n; a = b++) {
+    const dx = x[b] - x[a];
+    const dz = z[b] - z[a];
+    const t = Math.min(1, Math.max(0, ((pos.x - x[a]) * dx + (pos.z - z[a]) * dz) / Math.max(1e-9, dx * dx + dz * dz)));
+    const px = x[a] + dx * t;
+    const pz = z[a] + dz * t;
+    const d = (px - pos.x) ** 2 + (pz - pos.z) ** 2;
+    if (d >= best) continue;
+    best = d;
+    bx = px;
+    bz = pz;
+  }
+  const br = Math.max(1e-4, Math.hypot(bx, bz));
+  const k2 = br < MIN_RADIUS ? MIN_RADIUS / br : 1;
+  pos.x = bx * k2;
+  pos.z = bz * k2;
+  return true;
 }
 
 /**
@@ -535,13 +568,26 @@ function collectGroup(groups, g) {
   for (const i of memberOrder) if (groups[i] === g) moving.push(badgeRects[i]);
 }
 
+/** Né khuôn mặt Kỳ lân mà phải dịch thêm quá chừng này (px) so với khi không né thì thôi — huy hiệu xa mũi tên quá còn khó hiểu hơn. */
+const FACE_DODGE_MAX = 150;
+const faceSpot = { x: 0, y: 0 };
+/** Khung giao diện + khuôn mặt Kỳ lân (dodgeGroups — dùng lại mỗi khung hình). */
+const hudAndFace = [];
+
 /**
  * Chỗ trống cho khối `moving` — cách khung giao diện `gap` px, chật quá thì sát hơn (DODGE_TIGHT_GAP); không chạm huy
- * hiệu đã đặt. Ghi số px dịch vào freeSpot; không có chỗ thì trả false.
+ * hiệu đã đặt; tránh được thì tránh cả khuôn mặt Kỳ lân (hudAndFace). Ghi số px dịch vào freeSpot; không có chỗ thì trả false.
  */
 function findSpot(hud, width, height, gap) {
-  if (nearestFree(moving, hud, placedBlocks, width, height, gap, freeSpot)) return true;
-  return gap > DODGE_TIGHT_GAP && nearestFree(moving, hud, placedBlocks, width, height, DODGE_TIGHT_GAP, freeSpot);
+  const found =
+    nearestFree(moving, hud, placedBlocks, width, height, gap, freeSpot) ||
+    (gap > DODGE_TIGHT_GAP && nearestFree(moving, hud, placedBlocks, width, height, DODGE_TIGHT_GAP, freeSpot));
+  if (!found || hudAndFace.length === hud.length) return found;
+  if (!nearestFree(moving, hudAndFace, placedBlocks, width, height, DODGE_TIGHT_GAP, faceSpot)) return true;
+  if (Math.hypot(faceSpot.x, faceSpot.y) - Math.hypot(freeSpot.x, freeSpot.y) > FACE_DODGE_MAX) return true;
+  freeSpot.x = faceSpot.x;
+  freeSpot.y = faceSpot.y;
+  return true;
 }
 
 /**
@@ -582,9 +628,14 @@ function shiftMoving(dx, dy, out, place) {
  * @param {number} height
  * @param {number} gap huy hiệu cách mép khung giao diện / mép màn hình bấy nhiêu px
  * @param {{ x: number[], y: number[] }} [out] nhận kết quả (dùng lại mỗi khung hình, khỏi tạo mảng mới)
+ * @param {{ left: number, top: number, right: number, bottom: number } | null} [face] khung khuôn mặt Kỳ lân: né nếu còn chỗ
+ *   gần đó (chật quá thì đành nằm đè)
  * @returns {{ x: number[], y: number[] }} số px dịch của từng huy hiệu (x sang phải, y hướng lên — như `y` của huy hiệu)
  */
-export function dodgeGroups(badges, lifts, groups, blocks, width, height, gap, out = { x: [], y: [] }) {
+export function dodgeGroups(badges, lifts, groups, blocks, width, height, gap, out = { x: [], y: [] }, face = null) {
+  hudAndFace.length = 0;
+  for (const r of blocks) hudAndFace.push(r);
+  if (face) hudAndFace.push(face);
   const n = badges.length;
   const halfW = width / 2;
   const halfH = height / 2;
@@ -633,7 +684,7 @@ export function dodgeGroups(badges, lifts, groups, blocks, width, height, gap, o
   // Lượt 1: cụm không vướng khung giao diện / huy hiệu đã đặt giữ nguyên chỗ (chỉ kéo vào màn hình).
   for (const g of groupOrder) {
     collectGroup(groups, g);
-    if (groupBoxes[g].k < 1 || !restSpot(moving, blocks, placedBlocks, width, height, gap, freeSpot)) {
+    if (groupBoxes[g].k < 1 || !restSpot(moving, hudAndFace, placedBlocks, width, height, gap, freeSpot)) {
       groupPending.push(g);
       continue;
     }
@@ -664,6 +715,15 @@ export function dodgeGroups(badges, lifts, groups, blocks, width, height, gap, o
 }
 
 /**
+ * Tour đặt mũi tên `link` trên sàn cách máy chụp bao xa (đơn vị game); mũi tên treo cao (trên cửa) → không biết (0).
+ * @param {{ pitch: number, dist: number }} link
+ * @returns {number}
+ */
+export function hotspotDist(link) {
+  return link.pitch < FLOOR_HOTSPOT_PITCH ? link.dist * UNITS_PER_METER : 0;
+}
+
+/**
  * Kỳ lân đứng ở hướng `yaw`, cách camera `r`: mép Kỳ lân cách mép huy hiệu mũi tên gần nhất bao nhiêu độ (âm: chồng lên
  * nhau) — chỉ xét huy hiệu cùng tầm cao với Kỳ lân trên màn hình (cao hơn bảng tên / thấp hơn chân thì không che); đủ
  * REST_AVOID_DEG là thôi.
@@ -689,15 +749,35 @@ function arrowGap(yaw, r, arrows) {
  * → đứng ở hướng có sàn trống xa nhất.
  * @param {number} index
  * @param {number} yawDeg
- * @param {{ avoid?: { yaw: number, pitch: number, half?: number, badge?: number }[], spread?: number }} [opts] `avoid`:
+ * @param {{ avoid?: { yaw: number, pitch: number, half?: number, badge?: number }[], spread?: number,
+ *   entry?: { x: number, z: number } }} [opts] `entry`: chỗ Kỳ lân vừa hiện ra (đứng cách đó một đoạn cho thấy bước vào); `avoid`:
  *   các mũi tên của điểm này (như spotLinks; `half`: nửa bề ngang huy hiệu trên màn hình, độ; `badge`: độ cao huy hiệu
  *   sau khi xếp chồng, độ — mặc định badgePitch); `spread`: lệch tối đa (độ) — đã phải
  *   tìm xa (quá REST_AVOID_SPREAD) mà chỗ tốt nhất vẫn che mũi tên thì tìm tiếp ra cả vòng
  * @returns {{ yaw: number, r: number }} r: đơn vị game
  */
-export function restPoint(index, yawDeg, { avoid = [], spread = REST_SPREAD } = {}) {
+export function restPoint(index, yawDeg, { avoid = [], spread = REST_SPREAD, entry = null } = {}) {
+  for (const min of REST_MIN_M) {
+    const rest = findRest(index, yawDeg, min * UNITS_PER_METER, avoid, spread, entry);
+    if (rest) return onFloorRest(index, rest);
+  }
+  const radii = freeRadii(index);
+  let best = 0;
+  for (let k = 1; k < radii.length; k++) if (radii[k] > radii[best]) best = k;
+  return onFloorRest(index, { yaw: best * FREE_RAY_DEG, r: Math.max(MIN_RADIUS, Math.min(REST_M * UNITS_PER_METER, radii[best])) });
+}
+
+/** Chỗ đứng nằm sát mép sàn thì nhích hẳn vào sàn (khỏi bị đẩy nhẹ khi trả điều khiển). */
+function onFloorRest(index, rest) {
+  const d = yawToDir(rest.yaw);
+  const pos = { x: d.x * rest.r, z: d.z * rest.r };
+  if (!clampToFloor(index, pos)) return rest;
+  return { yaw: dirToYaw(pos.x, pos.z), r: Math.hypot(pos.x, pos.z) };
+}
+
+/** Chỗ đứng cách camera ít nhất `min` (xem restPoint); null nếu trong tầm tìm không có. */
+function findRest(index, yawDeg, min, avoid, spread, entry) {
   const want = REST_M * UNITS_PER_METER;
-  const min = REST_MIN_M * UNITS_PER_METER;
   // Tìm gần trước; gần đó không có chỗ nào đủ rộng mới tìm xa hơn (tới `spread`). Đã tìm xa (camera quay / ảnh xoay sẵn
   // về chỗ đứng) mà chỗ tốt nhất vẫn che mũi tên → tìm tiếp ra cả vòng, tới khi gặp chỗ không che.
   for (const limit of spread > REST_AVOID_SPREAD ? [REST_AVOID_SPREAD, spread] : [spread]) {
@@ -709,46 +789,17 @@ export function restPoint(index, yawDeg, { avoid = [], spread = REST_SPREAD } = 
         const free = freeRadius(index, yaw);
         if (free < min) continue;
         const r = Math.min(want, free);
+        if (entry) {
+          const d = yawToDir(yaw);
+          if (Math.hypot(d.x * r - entry.x, d.z * r - entry.z) < REST_ENTRY_M * UNITS_PER_METER) continue;
+        }
         const gap = arrowGap(yaw, r, avoid);
         if (!best || gap > best.gap) best = { yaw, r, gap };
       }
     }
     if (best) return { yaw: best.yaw, r: best.r };
   }
-  const radii = freeRadii(index);
-  let best = 0;
-  for (let k = 1; k < radii.length; k++) if (radii[k] > radii[best]) best = k;
-  return { yaw: best * FREE_RAY_DEG, r: Math.max(MIN_RADIUS, Math.min(want, radii[best])) };
-}
-
-/** Khoảng cách (m) tới chỗ đặt mũi tên trên sàn; mũi tên treo cao (trên cửa) → không biết (Infinity). */
-function hotspotFloorDist(link) {
-  return link.pitch < FLOOR_HOTSPOT_PITCH ? link.dist : Infinity;
-}
-
-/**
- * Kỳ lân đi tới đâu trước khi bước qua mũi tên `link` (tới cửa, chân cầu thang…): theo hướng mũi tên, trên sàn trống.
- * Hướng mũi tên bị bàn ghế chắn ngay trước camera → đi theo lối trống tiến về phía đó được nhiều nhất.
- * @param {number} index điểm đang đứng
- * @param {{ yaw: number, pitch: number, dist: number }} link
- * @returns {{ yaw: number, r: number }} r: đơn vị game
- */
-export function exitPoint(index, link) {
-  const upm = UNITS_PER_METER;
-  const free = freeRadius(index, link.yaw) / upm;
-  if (free >= EXIT_MIN_M) {
-    const want = Math.max(EXIT_MIN_M, Math.min(hotspotFloorDist(link), EXIT_MAX_M));
-    return { yaw: link.yaw, r: Math.min(free, want) * upm };
-  }
-  let best = null;
-  for (let d = -EXIT_SPREAD; d <= EXIT_SPREAD; d += FREE_RAY_DEG) {
-    const r = Math.min(freeRadius(index, link.yaw + d) / upm, EXIT_MAX_M);
-    if (r < EXIT_MIN_M) continue;
-    const gain = r * Math.cos(d * DEG);
-    if (!best || gain > best.gain) best = { yaw: link.yaw + d, r, gain };
-  }
-  if (best) return { yaw: best.yaw, r: best.r * upm };
-  return { yaw: link.yaw, r: Math.max(MIN_RADIUS, free * upm) };
+  return null;
 }
 
 /**
@@ -779,61 +830,6 @@ export function pickupPoint(index, { exits = [], avoid = [], exitAngle = 0, exit
     return { x, z };
   }
   return null;
-}
-
-/**
- * Bước qua mũi tên `link` từ điểm `fromIndex` sang điểm mới: ảnh mới xoay bao nhiêu cho khớp hướng đi, camera nhìn đâu,
- * Kỳ lân bước vào từ đâu tới đâu.
- *   - Vào phòng cụt / lên xuống cầu thang (lối từ cửa vào là sàn trống): camera trong phòng nhìn lại cửa, Kỳ lân từ cửa
- *     (hoặc từ cầu thang, thấp / cao hơn sàn) đi vào — thấy rõ "đi qua cửa rồi mới vào phòng".
- *   - Hành lang còn đi tiếp được: camera nhìn tiếp theo hướng đi, Kỳ lân từ sau lưng camera bước ra phía trước (phòng
- *     chật, trước mặt không có chỗ đứng: camera nhìn thẳng chỗ đứng luôn).
- * @param {number} fromIndex
- * @param {{ to: string, yaw: number, arriveYaw: number }} link
- * @param {{ to: string, yaw: number, pitch: number, half?: number, badge?: number }[]} [arrows] các mũi tên của điểm tới
- *   kèm bề ngang / độ cao huy hiệu (như `avoid` của restPoint) — để Kỳ lân đứng không che; mặc định: spotLinks của điểm tới
- * @returns {{ toIndex: number, climb: number, lookBack: boolean, align: number, view: number,
- *   entry: { yaw: number, r: number, y: number }, rest: { yaw: number, r: number } }}
- *   `align`: góc xoay ảnh mới (độ) — hướng `yaw` của ảnh mới hiện ở hướng `yaw - align` của ảnh cũ; `climb`: +1 lên, -1 xuống tầng;
- *   `entry.r` âm: bắt đầu sau lưng camera (đi tiếp).
- */
-export function arrivalPlan(fromIndex, link, arrows) {
-  const upm = UNITS_PER_METER;
-  const from = SCHOOL_SPOTS[fromIndex];
-  const toIndex = spotIndex(link.to);
-  const to = SCHOOL_SPOTS[toIndex];
-  const climb = Math.sign(to.floor - from.floor);
-  const avoid = arrows ?? spotLinks(to);
-  const back = avoid.find((l) => l.to === from.id);
-  /**
-   * Đi tiếp về phía trước: Kỳ lân từ sau lưng camera bước ra tới chỗ đứng (r âm: sau lưng hướng camera đang nhìn).
-   * Phòng chật, chỗ đứng lệch xa phía trước (trước mặt là tường): xoay sẵn ảnh mới cho camera nhìn thẳng chỗ đứng (như
-   * cảnh quay ngược) thay vì quay ngoắt camera sau khi qua cửa.
-   */
-  const forward = (align, ahead) => {
-    const rest = restPoint(toIndex, ahead, { avoid });
-    const turn = angleDiff(rest.yaw, ahead);
-    const shift = Math.abs(turn) > FORWARD_REST_SPREAD ? turn : 0;
-    const entry = { yaw: ahead + shift, r: -ENTRY_BEHIND_M * upm, y: 0 };
-    return { toIndex, climb, lookBack: false, align: align + shift, view: rest.yaw, entry, rest };
-  };
-  if (!back) return forward(link.arriveYaw - link.yaw, link.arriveYaw);
-  const ahead = back.yaw + 180;
-  const doorFree = freeRadius(toIndex, back.yaw);
-  if (doorFree < LOOK_BACK_MIN_M * upm) return forward(ahead - link.yaw, ahead);
-  const goesOn = to.links.some(([id, yaw]) => id !== from.id && Math.abs(angleDiff(yaw, ahead)) <= AHEAD_SPREAD);
-  if (climb === 0 && goesOn) {
-    // Hành lang còn đi tiếp: nhìn tiếp về phía trước — trừ khi phía trước không có chỗ đứng (thì nhìn lại cửa).
-    const plan = forward(ahead - link.yaw, ahead);
-    if (Math.abs(angleDiff(plan.rest.yaw, ahead)) <= FORWARD_REST_SPREAD) return plan;
-  }
-  // Vào phòng / lên xuống cầu thang: camera nhìn lại cửa, Kỳ lân từ cửa (hoặc từ trên / dưới cầu thang) đi vào.
-  const found = restPoint(toIndex, back.yaw, { avoid, spread: LOOK_BACK_SPREAD });
-  const rest = Math.abs(angleDiff(found.yaw, back.yaw)) <= LOOK_BACK_SPREAD ? found : { yaw: back.yaw, r: Math.min(REST_M * upm, doorFree) };
-  const door = climb ? Infinity : hotspotFloorDist(back) * upm;
-  const far = Math.min(door, doorFree + (climb ? STAIR_RUN : ENTRY_BEYOND_M * upm), ENTRY_MAX_M * upm);
-  const entry = { yaw: back.yaw, r: Math.max(far, rest.r + ENTRY_WALK_M * upm), y: -climb * STAIR_RISE };
-  return { toIndex, climb, lookBack: true, align: back.yaw - link.yaw, view: back.yaw, entry, rest };
 }
 
 /** @param {number} floor @returns {string} 'Tầng G', 'Tầng 2', 'Sân thượng'… */

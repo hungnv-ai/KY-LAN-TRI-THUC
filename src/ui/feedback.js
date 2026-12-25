@@ -143,6 +143,12 @@ export function say(text) {
   speechTimer = setTimeout(() => (speechEl.hidden = true), SPEECH_MS);
 }
 
+/** Cất bong bóng thoại đang hiện (vd Kỳ lân vừa bước sang phòng khác). */
+export function hush() {
+  clearTimeout(speechTimer);
+  speechEl.hidden = true;
+}
+
 /**
  * Cập nhật vị trí bong bóng theo toạ độ màn hình của đầu Kỳ lân (gọi mỗi frame). Toast đang hiện cùng cột (điện thoại:
  * toast trải ngang màn hình) thì bong bóng trượt xuống dưới toast — toast nằm trên, sẽ che mất mấy dòng đầu lời thoại.

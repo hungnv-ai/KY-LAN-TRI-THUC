@@ -46,7 +46,7 @@ const SUN_OFFSET = { x: 5, y: 10, z: 6 };
  * @returns {{ update: (delta: number, elapsed: number) => void, isMoving: () => boolean,
  *   teleport: (x: number, z: number) => void, teleportNear: (x: number, z: number) => void,
  *   setRideSpeed: (speed: number) => void, setSpeedScale: (k: number) => void, speed: () => number,
- *   setFrozen: (on: boolean) => void, addWalked: (dist: number) => void,
+ *   riding: () => boolean, setFrozen: (on: boolean) => void, addWalked: (dist: number) => void,
  *   setQuestionGate: (gate: (() => boolean) | null) => void,
  *   setPickupArea: (area: import('../scene/pickups.js').PickupArea | null) => void }}
  *   `setFrozen(true)`: tạm bỏ qua phím / cần điều khiển (vd đang chuyển cảnh trong Trường VA).
@@ -370,6 +370,7 @@ export function createExplore({ world, island, mascot, sun, fx, onRankUp, onMile
     setRideSpeed: movement.setRideSpeed,
     setSpeedScale: movement.setSpeedScale,
     speed: movement.speed,
+    riding: movement.riding,
     setFrozen: (on) => (frozen = on),
     addWalked,
     setQuestionGate: (gate) => (questionGate = gate),

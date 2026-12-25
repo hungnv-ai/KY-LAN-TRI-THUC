@@ -1,25 +1,32 @@
 import * as THREE from 'three';
-import { MULTIPLAYER } from '../config.js';
+import { EXPLORE, MULTIPLAYER } from '../config.js';
 import { createMascot } from './mascot.js';
 import { createMountRig } from './mounts.js';
 import { createNameTag } from './nameTag.js';
 import { createWardrobe } from './outfits.js';
 import { createStickerBubble } from './stickerBubble.js';
 import { createPetFollower } from './pets.js';
+import { createSpring, resetSpring, springTo, turnTo } from './spring.js';
 import { milestoneBadge } from '../game/milestones.js';
 
-/** Tốc độ bám theo vị trí nhận được (càng lớn càng sát, càng nhỏ càng mượt). */
-const FOLLOW_SPEED = 10;
+/**
+ * Bám theo vị trí / hướng nhận được bằng lò xo (càng lớn càng sát, càng nhỏ càng mượt). Vị trí chỉ tới khoảng
+ * SEND_RATE_HZ lần mỗi giây nhưng tốc độ vẫn đều, không giật theo từng lần nhận.
+ */
+const FOLLOW_OMEGA = 10;
+const TURN_OMEGA = 10;
+/** Chậm hơn mức này (m/s) coi như đứng yên. */
+const STILL_SPEED = 0.25;
+/** Chân bước nhanh nhất bằng mức này (1 = đi bộ) — mạng khựng rồi đuổi theo thì không quay chân tít. */
+const MAX_LOCOMOTION = (EXPLORE.RUN_SPEED / EXPLORE.WALK_SPEED) * 1.2;
 /** Bao lâu sắp xếp lại ai được vẽ đầy đủ (giây). */
 const LOD_INTERVAL = 0.5;
-/** Tốc độ giả (m/s) để bánh ván trượt của người khác quay khi họ đang di chuyển. */
-const MOUNT_ANIM_SPEED = 8;
 /** Vị trí mới cách xa hơn bấy nhiêu (dịch chuyển, sang điểm ảnh khác trong Trường VA) → đặt thẳng tới, không trượt. */
 const SNAP_DIST = 25;
 
 /**
  * Kỳ lân của người chơi khác: bảng tên (hạng, tên, bộ phận, Nhà), trang phục đúng như họ đã mua,
- * di chuyển mượt (nội suy), cảm xúc. Kỳ lân ở xa chỉ hiện bảng tên để game vẫn mượt trên điện thoại.
+ * di chuyển mượt (lò xo), chân bước theo đúng tốc độ, cảm xúc. Kỳ lân ở xa chỉ hiện bảng tên để game vẫn mượt trên điện thoại.
  *
  * @param {{ scene: THREE.Scene, island: { groundHeight: (x: number, z: number) => number },
  *   onTap: (object: THREE.Object3D, handler: () => void) => () => void,
@@ -29,8 +36,9 @@ const SNAP_DIST = 25;
 export function createRemotePlayers({ scene, island, onTap, onSelect, applyCharacter, isVisible }) {
   /** @type {Map<string, object>} */
   const players = new Map();
-  const tmp = new THREE.Vector3();
   let lodTimer = 0;
+  /** Chỗ thứ hai cũng cần vẽ đầy đủ bạn bè quanh đó (cảnh cũ đang mờ dần khi sang nơi khác trong Trường VA). */
+  let extraFocus = null;
 
   function ensure(id) {
     let p = players.get(id);
@@ -61,7 +69,10 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
       mascot: null,
       wardrobe: null,
       profile: null,
-      target: { x: 0, z: 0, ry: 0, s: 0 },
+      target: { x: 0, z: 0, ry: 0 },
+      springX: createSpring(),
+      springZ: createSpring(),
+      turning: createSpring(),
       hasMotion: false,
       detailed: false,
       pendingEmote: null,
@@ -128,12 +139,14 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
   }
 
   /** Nhận vị trí mới. */
-  function setMotion(id, { x, z, ry, s, m = null }) {
+  function setMotion(id, { x, z, ry, m = null }) {
     const p = ensure(id);
-    p.target = { x, z, ry, s, m };
+    p.target = { x, z, ry, m };
     if (!p.hasMotion || Math.hypot(x - p.root.position.x, z - p.root.position.z) > SNAP_DIST) {
       // Lần đầu, hoặc dịch chuyển xa → đặt thẳng tới chỗ mới.
       p.hasMotion = true;
+      resetSpring(p.springX, x);
+      resetSpring(p.springZ, z);
       p.root.position.set(x, island.groundHeight(x, z), z);
       p.root.rotation.y = ry;
       p.root.visible = true;
@@ -173,7 +186,10 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
    */
   function updateLod(focus) {
     const list = [...players.values()].filter((p) => p.hasMotion);
-    for (const p of list) p.dist = p.root.position.distanceTo(focus);
+    for (const p of list) {
+      p.dist = p.root.position.distanceTo(focus);
+      if (extraFocus) p.dist = Math.min(p.dist, p.root.position.distanceTo(extraFocus));
+    }
     list.sort((a, b) => a.dist - b.dist);
     list.forEach((p, i) => {
       const detailed = i < MULTIPLAYER.MAX_DETAILED && p.dist < MULTIPLAYER.DETAIL_DISTANCE;
@@ -193,22 +209,21 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
       lodTimer = LOD_INTERVAL;
       updateLod(focus);
     }
-    const k = 1 - Math.exp(-delta * FOLLOW_SPEED);
     for (const p of players.values()) {
       if (!p.hasMotion) continue;
-      const { x, z, ry, s } = p.target;
-      p.root.position.x += (x - p.root.position.x) * k;
-      p.root.position.z += (z - p.root.position.z) * k;
-      p.root.position.y = island.groundHeight(p.root.position.x, p.root.position.z);
+      const { springX, springZ } = p;
+      springTo(springX, p.target.x, FOLLOW_OMEGA, delta);
+      springTo(springZ, p.target.z, FOLLOW_OMEGA, delta);
+      p.root.position.set(springX.value, island.groundHeight(springX.value, springZ.value), springZ.value);
       p.root.visible = !isVisible || isVisible(p.root.position);
-      const diff = Math.atan2(Math.sin(ry - p.root.rotation.y), Math.cos(ry - p.root.rotation.y));
-      p.root.rotation.y += diff * k;
-      const lagging = tmp.set(x - p.root.position.x, 0, z - p.root.position.z).length() > 0.05;
+      p.root.rotation.y = turnTo(p.turning, p.root.rotation.y, p.target.ry, TURN_OMEGA, delta);
       if (p.mascot) {
+        const velocity = Math.hypot(springX.velocity, springZ.velocity);
+        const speed = velocity > STILL_SPEED ? velocity : 0;
         p.mount.set(p.target.m);
         // Đang cưỡi ván / mây thì đứng yên trên đó (không bước chân).
-        p.mascot.setLocomotion(!p.target.m && (s > 0.1 || lagging) ? Math.max(s, 0.8) : 0);
-        p.mount.update(delta, elapsed, lagging ? MOUNT_ANIM_SPEED : 0);
+        p.mascot.setLocomotion(p.target.m ? 0 : Math.min(MAX_LOCOMOTION, speed / EXPLORE.WALK_SPEED));
+        p.mount.update(delta, elapsed, speed);
         p.mascot.update(delta, elapsed);
         p.wardrobe.update(delta, elapsed);
         p.pet?.update(delta, elapsed, p.root);
@@ -218,9 +233,26 @@ export function createRemotePlayers({ scene, island, onTap, onSelect, applyChara
     }
   }
 
+  /**
+   * Chỉ hiện những người `sees` trả về true (vẽ cảnh cũ đang mờ dần); null = như thường (isVisible).
+   * @param {((pos: THREE.Vector3) => boolean) | null} sees
+   */
+  function reveal(sees) {
+    const shown = sees ?? isVisible;
+    for (const p of players.values()) if (p.hasMotion) p.root.visible = !shown || shown(p.root.position);
+  }
+
+  /** @param {THREE.Vector3 | null} focus */
+  function keepDetail(focus) {
+    extraFocus = focus;
+    lodTimer = 0;
+  }
+
   return {
     updateProfile,
     setMotion,
+    reveal,
+    keepDetail,
     playEmote,
     playSticker,
     remove,

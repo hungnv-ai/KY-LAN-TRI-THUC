@@ -35,7 +35,8 @@ import { openProfileCard } from '../ui/profileCard.js';
  *   `peerVisible`: ẩn Kỳ lân người ở nơi khác (Trường VA: chỉ thấy người cùng điểm ảnh 360°).
  * @returns {{ update: (delta: number, elapsed: number) => void, notifyProfileChanged: () => void,
  *   sendSticker: (stickerId: string) => void, nameTagSprites: () => import('three').Sprite[],
- *   peerPositions: () => { x: number, z: number }[] }}
+ *   peerPositions: () => { x: number, z: number }[],
+ *   peers: { reveal: (sees: ((pos: object) => boolean) | null) => void, keepDetail: (focus: object | null) => void } }}
  */
 export function setupSocial({ world, island, mascot, supabase, userId, isMoving, getMount, onGoTo, applyCharacter, peerVisible }) {
   // ── Bảng tên của mình ───────────────────────────────────────────────
@@ -127,6 +128,7 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
   mascot.onEmote((name) => mp.sendEmote(name));
 
   let lastXp = getState().xp;
+  let lastHeading = 0; // hướng mặt ở khung hình trước
   /** Gọi khi đổi trang phục / lên hạng / đổi tên để cập nhật bảng tên & báo người khác. */
   function notifyProfileChanged() {
     refreshMyTag();
@@ -190,10 +192,12 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
 
   function update(delta, elapsed) {
     const pos = mascot.object.position;
-    mp.sendMotion(
-      { x: round2(pos.x), z: round2(pos.z), ry: round2(mascot.object.rotation.y), s: isMoving() ? 1 : 0, m: getMount?.() ?? null },
-      isMoving(),
-    );
+    const moving = isMoving();
+    // Đứng yên mà còn đang quay người thì vẫn gửi, để người khác thấy quay đúng hướng.
+    const heading = round2(mascot.object.rotation.y);
+    const turning = heading !== lastHeading;
+    lastHeading = heading;
+    mp.sendMotion({ x: round2(pos.x), z: round2(pos.z), ry: heading, s: moving ? 1 : 0, m: getMount?.() ?? null }, moving || turning);
     remote.update(delta, elapsed, world.controls.target);
     myTag.update(elapsed);
     mySticker.update(delta);
@@ -211,6 +215,8 @@ export function setupSocial({ world, island, mascot, supabase, userId, isMoving,
     notifyProfileChanged,
     sendSticker,
     nameTagSprites: () => [myTag.sprite, ...remote.tagSprites()],
+    /** Bạn bè trong hai cảnh đang hoà vào nhau khi sang nơi khác trong Trường VA (schoolTrip.js). */
+    peers: { reveal: remote.reveal, keepDetail: remote.keepDetail },
     /** Vị trí người chơi khác (cho bản đồ nhỏ). */
     peerPositions: () => remote.list().map((p) => p.position),
   };

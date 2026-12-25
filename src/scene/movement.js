@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { EXPLORE } from '../config.js';
+import { createSpring, resetSpring, turnTo } from './spring.js';
 
 /** Bán kính "thân" Kỳ lân khi va chạm với vật cản (m). */
 const BODY_RADIUS = 0.45;
-/** Tốc độ xoay người theo hướng chạy. */
-const TURN_SPEED = 12;
+/** Độ nhanh khi xoay người (lò xo): theo hướng chạy; đứng yên quay về camera thì từ tốn hơn. */
+const TURN_OMEGA = 14;
+const TURN_STILL_OMEGA = 10;
+/** Còn lệch dưới mức này (radian) là quay xong. */
+const TURN_DONE = 0.01;
 /** Gia tốc / hãm (càng lớn càng "dính tay"). */
 const ACCEL = 10;
 
@@ -22,7 +26,7 @@ const UP = new THREE.Vector3(0, 1, 0);
  * @param {THREE.Camera} camera
  * @returns {{ update: (delta: number, input: { x: number, y: number, run: boolean }, steer?: boolean) => number,
  *   teleport: (x: number, z: number) => void, faceCamera: () => void, setRideSpeed: (speed: number) => void,
- *   setSpeedScale: (k: number) => void, speed: () => number }}
+ *   setSpeedScale: (k: number) => void, speed: () => number, riding: () => boolean }}
  *   `update` trả về số mét đã đi trong frame; `steer: false` — nơi khác đang tự điều khiển Kỳ lân (vd Kỳ lân tự đi trong
  *   Trường VA): không xoay mặt, bỏ yêu cầu quay về camera. `faceCamera` quay mặt Kỳ lân về phía người chơi.
  */
@@ -31,7 +35,8 @@ export function createMovement(mascot, island, camera) {
   const velocity = new THREE.Vector3();
   let rideSpeed = 0; // > 0 khi đang cưỡi ván trượt / mây (tốc độ cố định, không bước chân)
   let speedScale = 1; // < 1 khi đi trong Trường VA (ảnh thật, phòng nhỏ → đi chậm lại)
-  let faceYaw = null; // hướng cần quay khi đứng yên (ví dụ quay mặt về camera)
+  let faceYaw = null; // hướng cần quay khi đứng yên (ví dụ quay mặt về camera, hoặc quay nốt khi vừa dừng)
+  const turning = createSpring();
   position.y = island.groundHeight(position.x, position.z);
 
   function update(delta, input, steer = true) {
@@ -62,18 +67,23 @@ export function createMovement(mascot, island, camera) {
 
     // Xoay mặt theo hướng chạy (hoặc về camera khi được yêu cầu và đang đứng yên). Nơi khác đang tự điều khiển Kỳ lân
     // (steer = false) thì không xoay — không "giành" hướng mặt với nơi đó.
-    let targetYaw = null;
+    const facing = mascot.object.rotation;
     if (!steer) {
       faceYaw = null;
-    } else if (currentSpeed > 0.3) {
-      targetYaw = Math.atan2(velocity.x, velocity.z);
-      faceYaw = null;
+      resetSpring(turning, facing.y);
+    } else if (currentSpeed > 0.3 && Math.hypot(velocity.x, velocity.z) > 0.3) {
+      // (bị đẩy khỏi vật cản khi đang đứng yên thì không quay mặt)
+      faceYaw = Math.atan2(velocity.x, velocity.z);
+      facing.y = turnTo(turning, facing.y, faceYaw, TURN_OMEGA, delta);
+    } else if (facing.y !== turning.value) {
+      faceYaw = null; // nơi khác vừa đặt lại hướng mặt (dịch chuyển, vào / rời trường…) → giữ hướng đó
+      resetSpring(turning, facing.y);
     } else if (faceYaw !== null) {
-      targetYaw = faceYaw;
-    }
-    if (targetYaw !== null) {
-      const diff = Math.atan2(Math.sin(targetYaw - mascot.object.rotation.y), Math.cos(targetYaw - mascot.object.rotation.y));
-      mascot.object.rotation.y += diff * Math.min(1, delta * TURN_SPEED * 0.6);
+      facing.y = turnTo(turning, facing.y, faceYaw, TURN_STILL_OMEGA, delta);
+      if (Math.abs(Math.sin((faceYaw - facing.y) / 2)) < TURN_DONE / 2) {
+        faceYaw = null;
+        resetSpring(turning, facing.y);
+      }
     }
     mascot.setLocomotion(rideSpeed > 0 || currentSpeed <= 0.3 ? 0 : currentSpeed / EXPLORE.WALK_SPEED);
     return moved;
@@ -85,6 +95,7 @@ export function createMovement(mascot, island, camera) {
   }
 
   function faceCamera() {
+    if (turning.value !== mascot.object.rotation.y) resetSpring(turning, mascot.object.rotation.y);
     faceYaw = Math.atan2(camera.position.x - position.x, camera.position.z - position.z);
   }
 
@@ -98,5 +109,10 @@ export function createMovement(mascot, island, camera) {
     speedScale = k;
   }
 
-  return { update, teleport, faceCamera, setRideSpeed, setSpeedScale, speed: () => Math.hypot(velocity.x, velocity.z) };
+  return {
+    update, teleport, faceCamera, setRideSpeed, setSpeedScale,
+    speed: () => Math.hypot(velocity.x, velocity.z),
+    /** Đang cưỡi ván trượt / mây (đứng yên trên đó, không bước chân). */
+    riding: () => rideSpeed > 0,
+  };
 }

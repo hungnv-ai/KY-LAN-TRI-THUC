@@ -131,7 +131,8 @@ world.renderer.setAnimationLoop((timestamp) => {
   const p = world.toScreen(tagPos);
   setSpeechAnchor(p.x, p.y - nameTagPixelHeight(world.camera, window.innerHeight) - SPEECH_GAP_PX);
 
-  world.renderer.render(world.scene, world.camera);
+  // Đang sang nơi khác trong Trường VA: hai cảnh hoà vào nhau, trường tự vẽ khung hình này.
+  if (!school?.render()) world.renderer.render(world.scene, world.camera);
 });
 
 // ── Âm thanh ────────────────────────────────────────────────────────────
@@ -195,8 +196,13 @@ async function boot() {
   quests = setupQuests({ mascot, wildlife, rewards, fx });
   mounts = setupMounts({ mascot, fx, explore });
   treasure = setupTreasure({ scene: world.scene, island, mascot, rewards, fx });
-  // social dựng ngay sau (cần school) → lấy bảng tên lúc dùng.
-  school = setupSchool({ scene: world.scene, world, island, mascot, explore, rewards, fx, dayCycle, quality, nameTags: () => social?.nameTagSprites() ?? [] });
+  // social, pets dựng ngay sau (cần school) → lấy bảng tên, bạn bè, thú cưng lúc dùng.
+  school = setupSchool({
+    scene: world.scene, world, island, mascot, explore, rewards, fx, dayCycle, quality, sun: lights.sun,
+    nameTags: () => social?.nameTagSprites() ?? [],
+    getPeers: () => social?.peers ?? null,
+    getPet: () => pets?.follower ?? null,
+  });
 
   social = setupSocial({
     world,

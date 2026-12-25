@@ -10,7 +10,9 @@ import { createPetFollower } from '../scene/pets.js';
  * Thú cưng của mình: đi theo Kỳ lân, nút 🐾 (bộ sưu tập + trứng), chúc mừng khi trứng nở.
  *
  * @param {{ world: object, island: object, mascot: object, fx: object, onPetChanged: () => void }} deps
- * @returns {{ update: (delta: number, elapsed: number) => void, handleEgg: (egg: object | undefined) => Promise<void> }}
+ * @returns {{ update: (delta: number, elapsed: number) => void, handleEgg: (egg: object | undefined) => Promise<void>,
+ *   follower: { object: () => object | null, carry: (pos: object, heading: number) => void } }} `follower`: cho Trường VA vẽ
+ *   thú cưng khi sang nơi khác (schoolTrip.js)
  */
 export function setupPets({ world, island, mascot, fx, onPetChanged }) {
   const follower = createPetFollower(world.scene, island);
@@ -71,5 +73,6 @@ export function setupPets({ world, island, mascot, fx, onPetChanged }) {
   return {
     update: (delta, elapsed) => follower.update(delta, elapsed, mascot.object),
     handleEgg,
+    follower: { object: follower.object, carry: (pos, heading) => follower.carry(mascot.object, pos, heading) },
   };
 }

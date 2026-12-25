@@ -100,14 +100,16 @@ Linh vật Kỳ lân của VA Schools (KHÔNG phải ngựa trắng có sừng).
   Mầm non, STEM & thí nghiệm, nhà học 6 tầng, nghệ thuật & đa năng, hồ bơi, hội trường & EBR). Kéo màn hình để nhìn
   quanh; Kỳ lân đứng trước mặt, chỉ đi trên sàn trống của ảnh (không đứng lên bàn ghế). Bấm mũi tên (hoặc nút nổi /
   phím E, hoặc tự đi tới cửa) → Kỳ lân đi từng bước tới cửa / chân cầu thang (cửa ở sau lưng thì đi vòng quanh, không
-  xuyên qua camera), bước qua ngưỡng cửa trong lúc ảnh hoà dần sang nơi mới rồi bước vào: vào phòng / lên xuống cầu
+  xuyên qua camera) theo **lối đi thật** đo trên ảnh cho cả 212 mũi tên (`src/data/schoolWays.js`): qua đúng khung cửa,
+  bước đúng bậc thang, không băng qua tường hay lan can. Hai cảnh hoà vào nhau như trong phim, cả hai đều đang chuyển
+  động: bên cũ Kỳ lân vẫn bước ra, bên mới đã bước vào. Vào phòng / lên xuống cầu
   thang thì camera trong phòng nhìn lại cửa, thấy Kỳ lân đi vào (lên lầu: từ dưới bậc thang đi lên); hành lang thì
   camera nhìn tiếp về phía trước, Kỳ lân bước ra từ sau lưng người xem. Camera tự quay êm theo Kỳ lân, nhìn hơi về phía
   trước trên đường đi (đi sát camera thì Kỳ lân bước chậm lại); mũi tên đứng thẳng, chữ rõ (⬆️ lên / ⬇️ xuống lầu,
   🚶 sang khu khác — thêm dòng nhỏ màu đỏ "Lên Tầng 2" / tên khu phía trên tên nơi tới để nhãn không quá dài; hai
   mũi tên của tour đặt quá sát nhau thì nhãn tự xếp chồng lên nhau, nhìn hướng nào cũng không đè chữ; nhãn nằm dưới
   nút / bảng nổi của giao diện — cột nút tròn, bản đồ nhỏ, thanh trên / dưới, cần điều khiển — thì tự trượt ra chỗ trống
-  gần nhất, cả chồng nhãn trượt cùng nhau, luôn đọc được và bấm được), Kỳ lân đứng chỗ không che mũi tên (tính theo bề
+  gần nhất, cả chồng nhãn trượt cùng nhau, luôn đọc được và bấm được; còn chỗ thì tránh cả khuôn mặt Kỳ lân), Kỳ lân đứng chỗ không che mũi tên (tính theo bề
   ngang nhãn trên màn hình).
   Vào trường có chuông "reng reng"; lần đầu đứng lại ở mỗi nơi, Kỳ lân giới thiệu nơi đó như một bạn học sinh dẫn
   bạn mới đi tham quan (lời trong `SCHOOL_GUIDE`).

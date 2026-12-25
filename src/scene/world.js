@@ -392,16 +392,20 @@ export function createWorld(container) {
   const clampPitch = (p) => THREE.MathUtils.clamp(p, -LOOK_PITCH_MAX, LOOK_PITCH_MAX);
   const clampZoom = (z) => THREE.MathUtils.clamp(z, LOOK_FOV_MIN / lookBaseFov(), LOOK_FOV_MAX / lookBaseFov());
 
-  function applyLook() {
-    const fov = Math.max(LOOK_FOV_AUTO_MIN, lookBaseFov() * look.zoom * look.autoZoom);
+  /**
+   * Đặt camera theo hướng nhìn `view` (mặc định: hướng đang nhìn). Phóng = mức người chơi tự phóng × `autoZoom` của `view`.
+   * @param {{ eye: THREE.Vector3, yaw: number, pitch: number, autoZoom: number }} [view]
+   */
+  function applyLook(view = look) {
+    const fov = Math.max(LOOK_FOV_AUTO_MIN, lookBaseFov() * look.zoom * view.autoZoom);
     if (Math.abs(camera.fov - fov) > 1e-3) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    const yaw = look.yaw * DEG;
-    const pitch = look.pitch * DEG;
-    camera.position.copy(look.eye);
-    lookTarget.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).add(look.eye);
+    const yaw = view.yaw * DEG;
+    const pitch = view.pitch * DEG;
+    camera.position.copy(view.eye);
+    lookTarget.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).add(view.eye);
     camera.lookAt(lookTarget);
   }
 
@@ -507,6 +511,14 @@ export function createWorld(container) {
      */
     setLookAutoZoom(k) {
       if (look) look.autoZoom = k;
+    },
+    /**
+     * Đặt tạm camera theo một hướng nhìn khác để vẽ cảnh đó (vd cảnh cũ đang mờ dần khi chuyển điểm trong Trường VA); null = về
+     * hướng đang nhìn. Không đổi hướng đang nhìn.
+     * @param {{ eye: THREE.Vector3, yaw: number, pitch: number, autoZoom: number } | null} view
+     */
+    poseLook(view) {
+      if (look) applyLook(view ?? look);
     },
     getLook: () => (look ? { yaw: look.yaw, pitch: look.pitch, fov: camera.fov, autoZoom: look.autoZoom } : null),
     /** Góc nhìn dọc (độ) khi nhìn quanh ảnh 360° chưa kể phóng tự động — gồm mức người chơi tự phóng (chưa nhìn quanh: 1). */
